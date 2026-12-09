@@ -1,0 +1,82 @@
+{
+  "z0629.nwk": {
+    "steam_clips": 77,
+    "added_2005_clips": 41,
+    "merged_clips": 118,
+    "size_bytes": 15750426,
+    "new_local_range": [
+      80138,
+      80475
+    ]
+  },
+  "z0630.nwk": {
+    "steam_clips": 156,
+    "added_2005_clips": 101,
+    "merged_clips": 257,
+    "size_bytes": 37322683,
+    "new_local_range": [
+      80124,
+      80896
+    ]
+  },
+  "z0701.nwk": {
+    "steam_clips": 139,
+    "added_2005_clips": 37,
+    "merged_clips": 176,
+    "size_bytes": 23186919,
+    "new_local_range": [
+      80093,
+      80390
+    ]
+  },
+  "z0702.nwk": {
+    "steam_clips": 79,
+    "added_2005_clips": 56,
+    "merged_clips": 135,
+    "size_bytes": 19085008,
+    "new_local_range": [
+      80077,
+      80324
+    ]
+  },
+  "z0703.nwk": {
+    "steam_clips": 35,
+    "added_2005_clips": 71,
+    "merged_clips": 106,
+    "size_bytes": 14708305,
+    "new_local_range": [
+      80060,
+      80441
+    ]
+  },
+  "z0814.nwk": {
+    "steam_clips": 80,
+    "added_2005_clips": 110,
+    "merged_clips": 190,
+    "size_bytes": 35750679,
+    "new_local_range": [
+      80113,
+      80680
+    ]
+  },
+  "z5003.nwk": {
+    "steam_clips": 123,
+    "added_2005_clips": 1,
+    "merged_clips": 124,
+    "size_bytes": 22582687,
+    "new_local_range": [
+      80491,
+      80491
+    ]
+  },
+  "z5007.nwk": {
+    "steam_clips": 88,
+    "added_2005_clips": 76,
+    "merged_clips": 164,
+    "size_bytes": 20113283,
+    "new_local_range": [
+      80400,
+      80763
+    ]
+  }
+}

@@ -1,0 +1,684 @@
+{
+  "steam_mode_cgm_count": 69,
+  "steam_mode_cgm_entries": [
+    {
+      "index": 0,
+      "name": "CG01"
+    },
+    {
+      "index": 1,
+      "name": "CG03A"
+    },
+    {
+      "index": 2,
+      "name": "CG03B"
+    },
+    {
+      "index": 3,
+      "name": "CG03C"
+    },
+    {
+      "index": 4,
+      "name": "CG03D"
+    },
+    {
+      "index": 5,
+      "name": "CG03E"
+    },
+    {
+      "index": 6,
+      "name": "CG04A"
+    },
+    {
+      "index": 7,
+      "name": "CG04B"
+    },
+    {
+      "index": 8,
+      "name": "CG04C"
+    },
+    {
+      "index": 9,
+      "name": "CG04D"
+    },
+    {
+      "index": 10,
+      "name": "CG05A"
+    },
+    {
+      "index": 11,
+      "name": "CG05B"
+    },
+    {
+      "index": 12,
+      "name": "CG06A"
+    },
+    {
+      "index": 13,
+      "name": "CG06B"
+    },
+    {
+      "index": 14,
+      "name": "CG07A"
+    },
+    {
+      "index": 15,
+      "name": "CG07B"
+    },
+    {
+      "index": 16,
+      "name": "CG08"
+    },
+    {
+      "index": 17,
+      "name": "CG09A"
+    },
+    {
+      "index": 18,
+      "name": "CG09B"
+    },
+    {
+      "index": 19,
+      "name": "CG10A"
+    },
+    {
+      "index": 20,
+      "name": "CG10B"
+    },
+    {
+      "index": 21,
+      "name": "CG11A"
+    },
+    {
+      "index": 22,
+      "name": "CG11B"
+    },
+    {
+      "index": 23,
+      "name": "CG06"
+    },
+    {
+      "index": 24,
+      "name": "CG12A"
+    },
+    {
+      "index": 25,
+      "name": "CG12B"
+    },
+    {
+      "index": 26,
+      "name": "CG13"
+    },
+    {
+      "index": 27,
+      "name": "CG14"
+    },
+    {
+      "index": 28,
+      "name": "CG15"
+    },
+    {
+      "index": 29,
+      "name": "CG37"
+    },
+    {
+      "index": 30,
+      "name": "CG29"
+    },
+    {
+      "index": 31,
+      "name": "CG40"
+    },
+    {
+      "index": 32,
+      "name": "CG23"
+    },
+    {
+      "index": 33,
+      "name": "CG39"
+    },
+    {
+      "index": 34,
+      "name": "CG19"
+    },
+    {
+      "index": 35,
+      "name": "X_EV08"
+    },
+    {
+      "index": 36,
+      "name": "X_EV01A"
+    },
+    {
+      "index": 37,
+      "name": "X_EV01B"
+    },
+    {
+      "index": 38,
+      "name": "X_EV01C"
+    },
+    {
+      "index": 39,
+      "name": "X_EV01D"
+    },
+    {
+      "index": 40,
+      "name": "X_EV02"
+    },
+    {
+      "index": 41,
+      "name": "X_EV03"
+    },
+    {
+      "index": 42,
+      "name": "X_EV04"
+    },
+    {
+      "index": 43,
+      "name": "X_EV05"
+    },
+    {
+      "index": 44,
+      "name": "X_EV06"
+    },
+    {
+      "index": 45,
+      "name": "CG64A"
+    },
+    {
+      "index": 46,
+      "name": "CG64B"
+    },
+    {
+      "index": 47,
+      "name": "CG64C"
+    },
+    {
+      "index": 48,
+      "name": "CG64D"
+    },
+    {
+      "index": 49,
+      "name": "CG64E"
+    },
+    {
+      "index": 50,
+      "name": "CG64F"
+    },
+    {
+      "index": 51,
+      "name": "CG42"
+    },
+    {
+      "index": 52,
+      "name": "CG43"
+    },
+    {
+      "index": 53,
+      "name": "CG32B"
+    },
+    {
+      "index": 54,
+      "name": "CG32"
+    },
+    {
+      "index": 55,
+      "name": "HCG4A"
+    },
+    {
+      "index": 56,
+      "name": "HCG4B"
+    },
+    {
+      "index": 57,
+      "name": "HCG4C"
+    },
+    {
+      "index": 58,
+      "name": "HCG4D"
+    },
+    {
+      "index": 59,
+      "name": "CG33"
+    },
+    {
+      "index": 60,
+      "name": "CG33B"
+    },
+    {
+      "index": 61,
+      "name": "CG34A"
+    },
+    {
+      "index": 62,
+      "name": "CG34B"
+    },
+    {
+      "index": 63,
+      "name": "CG34C"
+    },
+    {
+      "index": 64,
+      "name": "CG34E"
+    },
+    {
+      "index": 65,
+      "name": "CG35"
+    },
+    {
+      "index": 66,
+      "name": "CG28A"
+    },
+    {
+      "index": 67,
+      "name": "CG28B"
+    },
+    {
+      "index": 68,
+      "name": "CG28C"
+    }
+  ],
+  "append_mode_cgm_count": 29,
+  "append_mode_cgm_entries": [
+    {
+      "index": 69,
+      "name": "CG17A"
+    },
+    {
+      "index": 70,
+      "name": "CG17B"
+    },
+    {
+      "index": 71,
+      "name": "CG18"
+    },
+    {
+      "index": 72,
+      "name": "HCG01"
+    },
+    {
+      "index": 73,
+      "name": "HCG01Y"
+    },
+    {
+      "index": 74,
+      "name": "HCG03A"
+    },
+    {
+      "index": 75,
+      "name": "HCG03B"
+    },
+    {
+      "index": 76,
+      "name": "HCG04A"
+    },
+    {
+      "index": 77,
+      "name": "HCG04B"
+    },
+    {
+      "index": 78,
+      "name": "HCG04C"
+    },
+    {
+      "index": 79,
+      "name": "HCG04D"
+    },
+    {
+      "index": 80,
+      "name": "HCG04E"
+    },
+    {
+      "index": 81,
+      "name": "HCG05A"
+    },
+    {
+      "index": 82,
+      "name": "HCG05B"
+    },
+    {
+      "index": 83,
+      "name": "HCG05C"
+    },
+    {
+      "index": 84,
+      "name": "HCG06A"
+    },
+    {
+      "index": 85,
+      "name": "HCG06B"
+    },
+    {
+      "index": 86,
+      "name": "HCG07"
+    },
+    {
+      "index": 87,
+      "name": "HCG08A"
+    },
+    {
+      "index": 88,
+      "name": "HCG08B"
+    },
+    {
+      "index": 89,
+      "name": "HCG09A"
+    },
+    {
+      "index": 90,
+      "name": "HCG09B"
+    },
+    {
+      "index": 91,
+      "name": "HCG09C"
+    },
+    {
+      "index": 92,
+      "name": "HCG10A"
+    },
+    {
+      "index": 93,
+      "name": "HCG10B"
+    },
+    {
+      "index": 94,
+      "name": "HCG11A"
+    },
+    {
+      "index": 95,
+      "name": "HCG11B"
+    },
+    {
+      "index": 96,
+      "name": "HCG11C"
+    },
+    {
+      "index": 97,
+      "name": "HCG11D"
+    }
+  ],
+  "total_mode_cgm_count": 98,
+  "missing_2005_groups_count": 12,
+  "missing_2005_groups": [
+    {
+      "source_sam": "S_CGM_SAM15.g00",
+      "target_sam": "S_CGM_SAM36.g00",
+      "target_slot_index": 36,
+      "cgs": [
+        {
+          "name": "CG17A",
+          "mode_cgm_index": 69
+        },
+        {
+          "name": "CG17B",
+          "mode_cgm_index": 70
+        }
+      ]
+    },
+    {
+      "source_sam": "S_CGM_SAM16.g00",
+      "target_sam": "S_CGM_SAM37.g00",
+      "target_slot_index": 37,
+      "cgs": [
+        {
+          "name": "CG18",
+          "mode_cgm_index": 71
+        }
+      ]
+    },
+    {
+      "source_sam": "S_CGM_SAM24.g00",
+      "target_sam": "S_CGM_SAM38.g00",
+      "target_slot_index": 38,
+      "cgs": [
+        {
+          "name": "HCG01",
+          "mode_cgm_index": 72
+        },
+        {
+          "name": "HCG01Y",
+          "mode_cgm_index": 73
+        }
+      ]
+    },
+    {
+      "source_sam": "S_CGM_SAM25.g00",
+      "target_sam": "S_CGM_SAM39.g00",
+      "target_slot_index": 39,
+      "cgs": [
+        {
+          "name": "HCG03A",
+          "mode_cgm_index": 74
+        },
+        {
+          "name": "HCG03B",
+          "mode_cgm_index": 75
+        }
+      ]
+    },
+    {
+      "source_sam": "S_CGM_SAM26.g00",
+      "target_sam": "S_CGM_SAM40.g00",
+      "target_slot_index": 40,
+      "cgs": [
+        {
+          "name": "HCG04A",
+          "mode_cgm_index": 76
+        },
+        {
+          "name": "HCG04B",
+          "mode_cgm_index": 77
+        },
+        {
+          "name": "HCG04C",
+          "mode_cgm_index": 78
+        },
+        {
+          "name": "HCG04D",
+          "mode_cgm_index": 79
+        },
+        {
+          "name": "HCG04E",
+          "mode_cgm_index": 80
+        }
+      ]
+    },
+    {
+      "source_sam": "S_CGM_SAM27.g00",
+      "target_sam": "S_CGM_SAM41.g00",
+      "target_slot_index": 41,
+      "cgs": [
+        {
+          "name": "HCG05A",
+          "mode_cgm_index": 81
+        },
+        {
+          "name": "HCG05B",
+          "mode_cgm_index": 82
+        },
+        {
+          "name": "HCG05C",
+          "mode_cgm_index": 83
+        }
+      ]
+    },
+    {
+      "source_sam": "S_CGM_SAM28.g00",
+      "target_sam": "S_CGM_SAM42.g00",
+      "target_slot_index": 42,
+      "cgs": [
+        {
+          "name": "HCG06A",
+          "mode_cgm_index": 84
+        },
+        {
+          "name": "HCG06B",
+          "mode_cgm_index": 85
+        }
+      ]
+    },
+    {
+      "source_sam": "S_CGM_SAM29.g00",
+      "target_sam": "S_CGM_SAM43.g00",
+      "target_slot_index": 43,
+      "cgs": [
+        {
+          "name": "HCG07",
+          "mode_cgm_index": 86
+        }
+      ]
+    },
+    {
+      "source_sam": "S_CGM_SAM30.g00",
+      "target_sam": "S_CGM_SAM44.g00",
+      "target_slot_index": 44,
+      "cgs": [
+        {
+          "name": "HCG08A",
+          "mode_cgm_index": 87
+        },
+        {
+          "name": "HCG08B",
+          "mode_cgm_index": 88
+        }
+      ]
+    },
+    {
+      "source_sam": "S_CGM_SAM31.g00",
+      "target_sam": "S_CGM_SAM45.g00",
+      "target_slot_index": 45,
+      "cgs": [
+        {
+          "name": "HCG09A",
+          "mode_cgm_index": 89
+        },
+        {
+          "name": "HCG09B",
+          "mode_cgm_index": 90
+        },
+        {
+          "name": "HCG09C",
+          "mode_cgm_index": 91
+        }
+      ]
+    },
+    {
+      "source_sam": "S_CGM_SAM32.g00",
+      "target_sam": "S_CGM_SAM46.g00",
+      "target_slot_index": 46,
+      "cgs": [
+        {
+          "name": "HCG10A",
+          "mode_cgm_index": 92
+        },
+        {
+          "name": "HCG10B",
+          "mode_cgm_index": 93
+        }
+      ]
+    },
+    {
+      "source_sam": "S_CGM_SAM33.g00",
+      "target_sam": "S_CGM_SAM47.g00",
+      "target_slot_index": 47,
+      "cgs": [
+        {
+          "name": "HCG11A",
+          "mode_cgm_index": 94
+        },
+        {
+          "name": "HCG11B",
+          "mode_cgm_index": 95
+        },
+        {
+          "name": "HCG11C",
+          "mode_cgm_index": 96
+        },
+        {
+          "name": "HCG11D",
+          "mode_cgm_index": 97
+        }
+      ]
+    }
+  ],
+  "seen9033_analysis": {
+    "slots_per_page": 20,
+    "grid_layout": "4 columns x 5 rows ($0b[1] = slot / 4, $0b[2] = slot % 4)",
+    "steam_current_pages": 2,
+    "steam_current_slots": 36,
+    "steam_page_0_slots": "0..19 (S_CGM_SAM00..19, 20 slots)",
+    "steam_page_1_slots": "20..35 (S_CGM_SAM20..35, 16 slots; slots 16..19 on Page 1 are currently empty)",
+    "page_variable": "$06[1013] (0-indexed); SAM filename uses 20 * $06[1013] + $0b[0]",
+    "page_cycle_offset": "0x0f7f: ($06[1013] + 1) % 2 -> change modulo 2 to modulo 3 for 3 pages",
+    "backgrounds": {
+      "S_CGM_BG00.g00": "Page 0 ($06[1013] == 0), already in Steam\\g00 and SEEN9033 @ 0x14ba",
+      "S_CGM_BG01.g00": "Page 1 ($06[1013] == 1), already in Steam\\g00 and SEEN9033 @ 0x1533",
+      "S_CGM_BG02.g00": "Page 2 ($06[1013] == 2), already in Steam\\g00 and SEEN9033 @ 0x1589"
+    },
+    "page_buttons": {
+      "steam_buttons": [
+        {
+          "id": 1,
+          "sprite": "S_CGM_BTN00",
+          "pos": [
+            23,
+            122
+          ],
+          "hitbox_x": [
+            23,
+            65
+          ],
+          "hitbox_y": [
+            122,
+            137
+          ]
+        },
+        {
+          "id": 2,
+          "sprite": "S_CGM_BTN00",
+          "pos": [
+            72,
+            122
+          ],
+          "hitbox_x": [
+            72,
+            130
+          ],
+          "hitbox_y": [
+            122,
+            137
+          ]
+        }
+      ],
+      "2005_buttons": [
+        {
+          "id": 1,
+          "pos": [
+            8,
+            122
+          ]
+        },
+        {
+          "id": 2,
+          "pos": [
+            72,
+            122
+          ]
+        },
+        {
+          "id": 3,
+          "pos": [
+            136,
+            122
+          ]
+        }
+      ],
+      "note": "Steam uses 2 buttons (Prev/Next or Page1/Page2) and already supports S_CGM_BG02.g00. Adding Page 2 ($06[1013] == 2) is clean with NO custom UI art needed."
+    },
+    "denominator_handling": "Per-slot total ($00[300 + slot]) and unlocked ($00[200 + slot]) are computed dynamically via cgStatus (0,1,16) checks in goto_case blocks, so S_CGM_NUM00 / S_CGM_SLASH00 update automatically.",
+    "slot_placement_options": [
+      "Option A (zero filename-formula change): Place first 4 groups (S_CGM_SAM36..39) in Page 1's 4 empty slots (case 16..19 in goto_case #1) and remaining 8 groups (S_CGM_SAM40..47) on Page 2 (case 0..7 in new goto_case #2).",
+      "Option B (dedicated 12-slot Page 2): Keep Page 1 at 16 slots and place all 12 groups (S_CGM_SAM36..47) on Page 2 (case 0..11 in new goto_case #2), adjusting the SAM filename offset on Page 2 from 20*$06[1013]+$0b[0] (40+) to 36+$0b[0]."
+    ]
+  }
+}

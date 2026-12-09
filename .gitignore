@@ -1,0 +1,20 @@
+# Build output & backups
+stage/
+dist/
+_vanilla_backup/
+
+# Copyrighted game binaries & archives
+*.g00
+*.nwk
+*.cgm
+*.sav
+*.zip
+Seen.txt
+
+# Python & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
