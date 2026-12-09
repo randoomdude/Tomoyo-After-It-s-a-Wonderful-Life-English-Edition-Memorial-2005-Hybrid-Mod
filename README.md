@@ -1,4 +1,4 @@
-# Tomoyo After ~It's a Wonderful Life~ — Memorial + 2005 Hybrid Mod
+# Tomoyo After ~ It's a Wonderful Life~ — Memorial + 2005 Hybrid Mod
 
 An open-source RealLive (`v10002`) bytecode toolchain, asset merger, independent verifier, and portable installer that combines the **Steam English Edition** (*Memorial Edition* base) with the **2005 18+ PC release** (+ Doki English patch).
 
