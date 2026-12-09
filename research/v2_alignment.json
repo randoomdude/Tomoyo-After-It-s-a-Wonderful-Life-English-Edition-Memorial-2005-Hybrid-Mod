@@ -1,0 +1,1159 @@
+{
+  "version": 2,
+  "sources": {
+    "vanilla_steam_seen": "<Steam>/_vanilla_backup/Seen.txt",
+    "pc2005_seen": "<2005>/Seen.txt"
+  },
+  "scripts": {
+    "SEEN0628": {
+      "sid": 628,
+      "v1_offsets": {
+        "steam_diverge_offset": 11425,
+        "steam_rejoin_offset": 40027,
+        "old_diverge_offset": 13862,
+        "old_rejoin_offset": 48308,
+        "steam_line_count": 132,
+        "old_line_count": 205
+      },
+      "steam_diverge_offset": 11425,
+      "steam_rejoin_offset": 39518,
+      "old_diverge_offset": 13862,
+      "old_rejoin_offset": 47579,
+      "steam_combined_start_offset": 12127,
+      "steam_combined_end_offset": 39518,
+      "steam_line_count": 128,
+      "old_line_count": 200,
+      "steam_pre_context": [
+        "She seems to be checking her breath again.",
+        "Tomoya: \"You worry too much.\""
+      ],
+      "steam_post_context": [
+        "Tomoyo: \"Pervert...\"",
+        "She turns away in a pout."
+      ],
+      "old_pre_context": [
+        "Looks like she's checking the smell of her breath again.",
+        "Tomoya: \"You worry too much.\""
+      ],
+      "old_post_context": [
+        "Tomoyo: \"You pervert...\"",
+        "Sulking, she turns away."
+      ],
+      "mid_scene_bridges": [],
+      "matched_tomoya_lines": [
+        {
+          "old_offset": 14904,
+          "old_text_offset": 14927,
+          "old_line_index": 66,
+          "old_text": "\"I'm not gonna force you. But really, I'm fine with how you are.\"",
+          "steam_koe_id": 702890160,
+          "steam_offset": 11923,
+          "steam_line_index": 65,
+          "steam_text": "\"I like you the way you are.\""
+        }
+      ],
+      "has_unique_memorial": true,
+      "recommended_choices": [
+        "Memorial Canon (Voiced)",
+        "Combined (Memorial + 2005 H-Scene)",
+        "2005 Extra Scene"
+      ],
+      "dedup_check": {
+        "cross_memorial_vs_2005_dups": [],
+        "shared_lead_in_dups": [],
+        "shared_ending_dups": []
+      },
+      "notes": "Tightened rejoin by 4 lines (S[191..194] / O[262..265], including koe=62900475) so the shared ending plays once in Steam. Choice 1 starts Memorial at S[68] (CGTM24) to avoid replaying 62900138/62900140 before 2005's HCG01."
+    },
+    "SEEN0629": {
+      "sid": 629,
+      "v1_offsets": {
+        "steam_diverge_offset": 13360,
+        "steam_rejoin_offset": 24033,
+        "old_diverge_offset": 13838,
+        "old_rejoin_offset": 87946,
+        "steam_line_count": 68,
+        "old_line_count": 434
+      },
+      "steam_diverge_offset": 13447,
+      "steam_rejoin_offset": 24008,
+      "old_diverge_offset": 13954,
+      "old_rejoin_offset": 87901,
+      "steam_combined_start_offset": 13447,
+      "steam_combined_end_offset": 22841,
+      "steam_line_count": 66,
+      "old_line_count": 432,
+      "steam_pre_context": [
+        "Tomoyo: \"That's not true...\"",
+        "Tomoyo: \"That didn't come out quite right.\""
+      ],
+      "steam_post_context": [
+        "Takafumi: \"Can I connect it to the TV?\"",
+        "Tomoya: \"Yeah, in the front.\""
+      ],
+      "old_pre_context": [
+        "Tomoyo: \"No, that's not true...\"",
+        "Tomoyo: \"It came out wrong.\""
+      ],
+      "old_post_context": [
+        "Takafumi: \"Can I connect it to the TV?\"",
+        "Tomoya: \"Yeah. In front.\""
+      ],
+      "mid_scene_bridges": [],
+      "matched_tomoya_lines": [
+        {
+          "old_offset": 52567,
+          "old_text_offset": 52605,
+          "old_line_index": 298,
+          "old_text": "\"Yeah. In front.\"",
+          "steam_koe_id": 702990440,
+          "steam_offset": 24091,
+          "steam_line_index": 150,
+          "steam_text": "\"Yeah, in the front.\""
+        },
+        {
+          "old_offset": 52830,
+          "old_text_offset": 52853,
+          "old_line_index": 300,
+          "old_text": "\"And the games?\"",
+          "steam_koe_id": 702990450,
+          "steam_offset": 24254,
+          "steam_line_index": 152,
+          "steam_text": "\"What game?\""
+        },
+        {
+          "old_offset": 53087,
+          "old_text_offset": 53110,
+          "old_line_index": 302,
+          "old_text": "\"Well, I do get fired up by the competitive aspect.\"",
+          "steam_koe_id": 702990460,
+          "steam_offset": 24423,
+          "steam_line_index": 154,
+          "steam_text": "\"Well, competitive games are more exciting.\""
+        },
+        {
+          "old_offset": 53213,
+          "old_text_offset": 53236,
+          "old_line_index": 303,
+          "old_text": "\"Are you playing too, Tomoyo?\"",
+          "steam_koe_id": 702990470,
+          "steam_offset": 24519,
+          "steam_line_index": 155,
+          "steam_text": "\"Hey, let's play, Tomoyo.\""
+        },
+        {
+          "old_offset": 56338,
+          "old_text_offset": 56361,
+          "old_line_index": 314,
+          "old_text": "\"Eh?!\"",
+          "steam_koe_id": 702990480,
+          "steam_offset": 24665,
+          "steam_line_index": 157,
+          "steam_text": "\"Huh?\""
+        }
+      ],
+      "has_unique_memorial": true,
+      "recommended_choices": [
+        "Memorial Canon (Voiced)",
+        "Combined (Memorial + 2005 H-Scenes)",
+        "2005 Extra Scene"
+      ],
+      "dedup_check": {
+        "cross_memorial_vs_2005_dups": [],
+        "shared_lead_in_dups": [],
+        "shared_ending_dups": [
+          63000506,
+          63000510
+        ]
+      },
+      "notes": "Tightened diverge after S[82]/O[59] (63000124 plays once in lead-in) and tightened rejoin to exact start of S[149]/O[492] (63000506 + 16 shared closing lines). Choice 1 stops Memorial at S[138] before HCG4A so Takafumi's entrance plays once. (Note: 63000506/63000510 also appear in 2005's mutually-exclusive HCG04A branch O[297..317], which jumps past O[492..507] to 89974, so they never replay at runtime.)"
+    },
+    "SEEN0630": {
+      "sid": 630,
+      "v1_offsets": {
+        "steam_diverge_offset": 11349,
+        "steam_rejoin_offset": 36995,
+        "old_diverge_offset": 9415,
+        "old_rejoin_offset": 41604,
+        "steam_line_count": 196,
+        "old_line_count": 208
+      },
+      "steam_diverge_offset": 12374,
+      "steam_rejoin_offset": 36970,
+      "old_diverge_offset": 10696,
+      "old_rejoin_offset": 41581,
+      "steam_combined_start_offset": 12374,
+      "steam_combined_end_offset": 35769,
+      "steam_line_count": 188,
+      "old_line_count": 200,
+      "steam_pre_context": [
+        "Tomoyo: \"You're going to...\"",
+        "She looks down and hesitates."
+      ],
+      "steam_post_context": [
+        "Tomoya: \"Don't come in like that.\"",
+        "Takafumi: \"You've done it before.\""
+      ],
+      "old_pre_context": [
+        "Tomoyo: \"So... you...\"",
+        "She trails off, looking at the floor."
+      ],
+      "old_post_context": [
+        "Tomoya: \"Don't come in like that!\"",
+        "Takafumi: \"But you've done it before!\""
+      ],
+      "mid_scene_bridges": [],
+      "matched_tomoya_lines": [
+        {
+          "old_offset": 41299,
+          "old_text_offset": 41322,
+          "old_line_index": 241,
+          "old_text": "\"I thought Tomoyo locked the door earlier. How the heck did you get in?\"",
+          "steam_koe_id": 703090650,
+          "steam_offset": 36756,
+          "steam_line_index": 259,
+          "steam_text": "\"Well, yeah I do. But I'm sure Tomoyo locked the door, so how'd you get in?\""
+        }
+      ],
+      "has_unique_memorial": true,
+      "recommended_choices": [
+        "Memorial Canon (Voiced)",
+        "Combined (Memorial + 2005 H-Scene)",
+        "2005 Extra Scene"
+      ],
+      "dedup_check": {
+        "cross_memorial_vs_2005_dups": [],
+        "shared_lead_in_dups": [],
+        "shared_ending_dups": []
+      },
+      "notes": "Tightened diverge by 7 lines (S[66..72] / O[36..42], including 703090130, 70100093..100, 703090140) into the shared lead-in. Tightened rejoin to exact instruction boundary S[261]/O[243]. Choice 1 stops Memorial at S[254] before HCG4B so 70100378/70100390 are not duplicated."
+    },
+    "SEEN0701": {
+      "sid": 701,
+      "v1_offsets": {
+        "steam_diverge_offset": 6419,
+        "steam_rejoin_offset": 45168,
+        "old_diverge_offset": 7204,
+        "old_rejoin_offset": 34560,
+        "steam_line_count": 219,
+        "old_line_count": 195
+      },
+      "steam_diverge_offset": 6803,
+      "steam_rejoin_offset": 44744,
+      "old_diverge_offset": 7621,
+      "old_rejoin_offset": 33952,
+      "steam_combined_start_offset": 6803,
+      "steam_combined_end_offset": 44744,
+      "steam_line_count": 212,
+      "old_line_count": 188,
+      "steam_pre_context": [
+        "I feel happy just being enveloped in it.",
+        "Tomoyo: \"Don't smell me like that. I haven't even taken a shower...\""
+      ],
+      "steam_post_context": [
+        "Tomoyo: \"That nothing happened...\"",
+        "Tomoyo: \"Starting now.\""
+      ],
+      "old_pre_context": [
+        "I feel happy just by being enveloped in it.",
+        "Tomoyo: \"Don't smell me so much! I haven't showered yet, you know...\""
+      ],
+      "old_post_context": [
+        "Tomoyo: \"Pretend like nothing happened...\"",
+        "Tomoyo: \"OK, start.\""
+      ],
+      "mid_scene_bridges": [],
+      "matched_tomoya_lines": [],
+      "has_unique_memorial": true,
+      "recommended_choices": [
+        "Memorial Canon (Voiced)",
+        "Combined (Memorial + 2005 H-Scene)",
+        "2005 Extra Scene"
+      ],
+      "dedup_check": {
+        "cross_memorial_vs_2005_dups": [],
+        "shared_lead_in_dups": [],
+        "shared_ending_dups": []
+      },
+      "notes": "Tightened diverge after S[25]/O[25] (70200077 plays once in lead-in) and tightened rejoin by 6 lines to S[238]/O[214] (70200321..710190730 play once in Steam's voiced ending)."
+    },
+    "SEEN0702": {
+      "sid": 702,
+      "v1_offsets": {
+        "steam_diverge_offset": 5073,
+        "steam_rejoin_offset": 31672,
+        "old_diverge_offset": 5926,
+        "old_rejoin_offset": 48176,
+        "steam_line_count": 162,
+        "old_line_count": 242
+      },
+      "steam_diverge_offset": 5915,
+      "steam_rejoin_offset": 28020,
+      "old_diverge_offset": 6908,
+      "old_rejoin_offset": 43938,
+      "steam_combined_start_offset": 5915,
+      "steam_combined_end_offset": 25692,
+      "steam_line_count": 139,
+      "old_line_count": 219,
+      "steam_pre_context": [
+        "Tomoya: \"My girlfriend came in, so I was just watching.\"",
+        "Tomoyo: \"You have lewd eyes.\""
+      ],
+      "steam_post_context": [
+        "Tomoyo: \"Takafumi, lose your memory...\"",
+        "Tomoyo: \"You'll have amnesia from this point forward. Okay, good boy...\""
+      ],
+      "old_pre_context": [
+        "Tomoya: \"Well, my girlfriend is home, so I'm looking at her.\"",
+        "Tomoyo: \"Your eyes are perverted.\""
+      ],
+      "old_post_context": [
+        "Tomoyo: \"Takafumi, forget everything...\"",
+        "Tomoyo: \"You're going to forget about everything now. OK, good boy...\""
+      ],
+      "mid_scene_bridges": [],
+      "matched_tomoya_lines": [
+        {
+          "old_offset": 40726,
+          "old_text_offset": 40749,
+          "old_line_index": 223,
+          "old_text": "\"What's wrong?\"",
+          "steam_koe_id": 710290390,
+          "steam_offset": 25755,
+          "steam_line_index": 145,
+          "steam_text": "\"What's wrong?\""
+        },
+        {
+          "old_offset": 40945,
+          "old_text_offset": 40968,
+          "old_line_index": 225,
+          "old_text": "\"In the closet?\"",
+          "steam_koe_id": 710290400,
+          "steam_offset": 25904,
+          "steam_line_index": 147,
+          "steam_text": "\"From the closet?\""
+        },
+        {
+          "old_offset": 41396,
+          "old_text_offset": 41419,
+          "old_line_index": 229,
+          "old_text": "\"Eh? Is it a mouse or something?\"",
+          "steam_koe_id": 710290410,
+          "steam_offset": 26208,
+          "steam_line_index": 151,
+          "steam_text": "\"Huh? You think it's a rat or something?\""
+        },
+        {
+          "old_offset": 42610,
+          "old_text_offset": 42633,
+          "old_line_index": 235,
+          "old_text": "\"Are you cutting ties with him?\"",
+          "steam_koe_id": 710290420,
+          "steam_offset": 27223,
+          "steam_line_index": 157,
+          "steam_text": "\"All relations?\""
+        },
+        {
+          "old_offset": 42821,
+          "old_text_offset": 42844,
+          "old_line_index": 237,
+          "old_text": "\"At least put on some clothes...\"",
+          "steam_koe_id": 710290430,
+          "steam_offset": 27354,
+          "steam_line_index": 159,
+          "steam_text": "\"For now, put on some clothes...\""
+        },
+        {
+          "old_offset": 43049,
+          "old_text_offset": 43072,
+          "old_line_index": 239,
+          "old_text": "\"Oh, really...?\"",
+          "steam_koe_id": 710290440,
+          "steam_offset": 27531,
+          "steam_line_index": 161,
+          "steam_text": "\"Oh, okay...\""
+        }
+      ],
+      "has_unique_memorial": true,
+      "recommended_choices": [
+        "Memorial Canon (Voiced)",
+        "Combined (Memorial + 2005 H-Scene)",
+        "2005 Extra Scene"
+      ],
+      "dedup_check": {
+        "cross_memorial_vs_2005_dups": [],
+        "shared_lead_in_dups": [],
+        "shared_ending_dups": []
+      },
+      "notes": "Tightened diverge by 4 lines (S[23..26] / O[23..26], including 70300060, 710290020, 70300065) and tightened rejoin by 19+ lines to S[166]/O[246] (70300406..70300441+ shared ending). Choice 1 stops Memorial at S[143] before closet discovery and voices O[223..239] with Tomoya's Steam koePlay IDs."
+    },
+    "SEEN0814": {
+      "sid": 814,
+      "v1_offsets": {
+        "steam_diverge_offset": 14046,
+        "steam_rejoin_offset": 21551,
+        "old_diverge_offset": 12006,
+        "old_rejoin_offset": 77121,
+        "steam_line_count": 35,
+        "old_line_count": 333
+      },
+      "steam_diverge_offset": 10250,
+      "steam_rejoin_offset": 21253,
+      "old_diverge_offset": 12140,
+      "old_rejoin_offset": 76806,
+      "steam_combined_start_offset": null,
+      "steam_combined_end_offset": null,
+      "steam_line_count": 51,
+      "old_line_count": 331,
+      "steam_pre_context": [
+        "Tomoyo: \"That must be it, right...?\"",
+        "Tomoyo: \"Tomoya, you're always such a pervert...\""
+      ],
+      "steam_post_context": [
+        "That night, Kanako disappeared.",
+        "She left a message to the villagers saying that she was heading home ahead of us."
+      ],
+      "old_pre_context": [
+        "Tomoyo: \"Isn't that right?\"",
+        "Tomoyo: \"Tomoya, you're a pervert as usual...\""
+      ],
+      "old_post_context": [
+        "That night, Kanako disappeared.",
+        "She left a message to the villagers saying that she had gone ahead and went home."
+      ],
+      "mid_scene_bridges": [
+        {
+          "id": "middle_bridge",
+          "steam_start_offset": 11532,
+          "steam_post_cg_start_offset": 12129,
+          "steam_end_offset": 20611,
+          "old_start_offset": 47776,
+          "old_end_offset": 57909,
+          "steam_line_count": 44,
+          "old_line_count": 46,
+          "steam_koe_ids": [
+            81400463,
+            81450175,
+            721490150,
+            721490160,
+            81400476,
+            81400481,
+            81450190,
+            81400484,
+            81400485,
+            81400486,
+            81400487,
+            721490170,
+            81450199,
+            81400493,
+            721490180,
+            81400495,
+            721490190,
+            81400504,
+            721490200,
+            721490210,
+            721490220,
+            81400547,
+            81400549,
+            81400552
+          ],
+          "old_koe_ids": [
+            81400463,
+            81400467,
+            81400476,
+            81400481,
+            81400482,
+            81400483,
+            81400484,
+            81400485,
+            81400486,
+            81400487,
+            81400492,
+            81400493,
+            81400495,
+            81400504,
+            81400547,
+            81400549,
+            81400550,
+            81400552
+          ],
+          "steam_transitions": {
+            "cgs": [
+              {
+                "offset": 11623,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 11666,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 11709,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 11905,
+                "reg": "$12[1001]",
+                "val": "CGTM37"
+              },
+              {
+                "offset": 11950,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 11993,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 12281,
+                "reg": "$12[1001]",
+                "val": "CGTM10"
+              },
+              {
+                "offset": 12326,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 12369,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 12977,
+                "reg": "$12[1001]",
+                "val": "CGTM12"
+              },
+              {
+                "offset": 13022,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 13065,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 13380,
+                "reg": "$12[1001]",
+                "val": "CGTM15"
+              },
+              {
+                "offset": 13425,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 13468,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 14356,
+                "reg": "$12[1001]",
+                "val": "CGTM17"
+              },
+              {
+                "offset": 14401,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 14444,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 14942,
+                "reg": "$12[1001]",
+                "val": "CGTM13"
+              },
+              {
+                "offset": 14987,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 15030,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 15514,
+                "reg": "$12[1001]",
+                "val": "CGTM27"
+              },
+              {
+                "offset": 15559,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 15602,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 15946,
+                "reg": "$12[1000]",
+                "val": "KURO"
+              },
+              {
+                "offset": 16153,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 16196,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 16239,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 16366,
+                "reg": "$12[1000]",
+                "val": "BG026"
+              },
+              {
+                "offset": 16574,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 16617,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 16660,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 17362,
+                "reg": "$12[1000]",
+                "val": "KURO"
+              },
+              {
+                "offset": 17569,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 17612,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 17655,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 17782,
+                "reg": "$12[1000]",
+                "val": "BG023"
+              },
+              {
+                "offset": 17990,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 18033,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 18076,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 18833,
+                "reg": "$12[1000]",
+                "val": "KURO"
+              },
+              {
+                "offset": 19040,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 19083,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 19126,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 19253,
+                "reg": "$12[1000]",
+                "val": "BG024"
+              },
+              {
+                "offset": 19461,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 19504,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 19547,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 19888,
+                "reg": "$12[1001]",
+                "val": "CGTM10"
+              },
+              {
+                "offset": 19933,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 19976,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 20495,
+                "reg": "$12[1000]",
+                "val": "KURO"
+              }
+            ],
+            "bgms": [],
+            "wavs": [
+              {
+                "offset": 15912,
+                "op": "WAV_105",
+                "args": [
+                  "0",
+                  "3000"
+                ]
+              },
+              {
+                "offset": 18203,
+                "op": "WAV_2",
+                "args": [
+                  "KUMA",
+                  "0"
+                ]
+              }
+            ]
+          },
+          "old_transitions": {
+            "cgs": [
+              {
+                "offset": 47965,
+                "reg": "$12[1001]",
+                "val": "CGTM10"
+              },
+              {
+                "offset": 48009,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 48051,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 48899,
+                "reg": "$12[1001]",
+                "val": "CGTM12"
+              },
+              {
+                "offset": 48943,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 48985,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 49375,
+                "reg": "$12[1001]",
+                "val": "CGTM15"
+              },
+              {
+                "offset": 49419,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 49461,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 50774,
+                "reg": "$12[1001]",
+                "val": "CGTM17"
+              },
+              {
+                "offset": 50818,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 50860,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 51440,
+                "reg": "$12[1001]",
+                "val": "CGTM13"
+              },
+              {
+                "offset": 51484,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 51526,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 52121,
+                "reg": "$12[1001]",
+                "val": "CGTM27"
+              },
+              {
+                "offset": 52165,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 52207,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 52593,
+                "reg": "$12[1000]",
+                "val": "KURO"
+              },
+              {
+                "offset": 52795,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 52837,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 52879,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 52999,
+                "reg": "$12[1000]",
+                "val": "BG026"
+              },
+              {
+                "offset": 53202,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 53244,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 53286,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 54279,
+                "reg": "$12[1000]",
+                "val": "KURO"
+              },
+              {
+                "offset": 54481,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 54523,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 54565,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 54685,
+                "reg": "$12[1000]",
+                "val": "BG023"
+              },
+              {
+                "offset": 54888,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 54930,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 54972,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 55877,
+                "reg": "$12[1000]",
+                "val": "KURO"
+              },
+              {
+                "offset": 56079,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 56121,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 56163,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 56283,
+                "reg": "$12[1000]",
+                "val": "BG024"
+              },
+              {
+                "offset": 56486,
+                "reg": "$12[1001]",
+                "val": "NONE"
+              },
+              {
+                "offset": 56528,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 56570,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              },
+              {
+                "offset": 56988,
+                "reg": "$12[1001]",
+                "val": "CGTM10"
+              },
+              {
+                "offset": 57032,
+                "reg": "$12[1002]",
+                "val": "NONE"
+              },
+              {
+                "offset": 57074,
+                "reg": "$12[1003]",
+                "val": "NONE"
+              }
+            ],
+            "bgms": [],
+            "wavs": [
+              {
+                "offset": 52571,
+                "op": "WAV_105",
+                "args": [
+                  "0",
+                  "3000"
+                ]
+              },
+              {
+                "offset": 55092,
+                "op": "WAV_2",
+                "args": [
+                  "KUMA",
+                  "0"
+                ]
+              }
+            ]
+          },
+          "steam_first_line": "Tomoyo: \"It embarasses me, so forget about that...\"",
+          "steam_last_line": "Tomoyo: \"What's the matter? You can do whatever you want, you know.\""
+        }
+      ],
+      "matched_tomoya_lines": [
+        {
+          "old_offset": 48468,
+          "old_text_offset": 48491,
+          "old_line_index": 258,
+          "old_text": "\"No, but this is...\"",
+          "steam_koe_id": 721490150,
+          "steam_offset": 12672,
+          "steam_line_index": 66,
+          "steam_text": "\"Nah, but this is...\""
+        },
+        {
+          "old_offset": 48639,
+          "old_text_offset": 48662,
+          "old_line_index": 260,
+          "old_text": "\"This doesn't have anything to do with...\"",
+          "steam_koe_id": 721490160,
+          "steam_offset": 12772,
+          "steam_line_index": 68,
+          "steam_text": "\"This and that... are different...\""
+        },
+        {
+          "old_offset": 50624,
+          "old_text_offset": 50647,
+          "old_line_index": 271,
+          "old_text": "\"I also... have faith\"",
+          "steam_koe_id": 721490170,
+          "steam_offset": 14217,
+          "steam_line_index": 78,
+          "steam_text": "\"I... have my beliefs too.\""
+        },
+        {
+          "old_offset": 51267,
+          "old_text_offset": 51290,
+          "old_line_index": 274,
+          "old_text": "\"I'm telling you they're different issues...\"",
+          "steam_koe_id": 721490180,
+          "steam_offset": 14786,
+          "steam_line_index": 81,
+          "steam_text": "\"I told you. This and that are different...\""
+        },
+        {
+          "old_offset": 51815,
+          "old_text_offset": 51838,
+          "old_line_index": 276,
+          "old_text": "\"It's not about winning or losing.\"",
+          "steam_koe_id": 721490190,
+          "steam_offset": 15260,
+          "steam_line_index": 83,
+          "steam_text": "\"This isn't a matter of winning or losing!\""
+        },
+        {
+          "old_offset": 52476,
+          "old_text_offset": 52499,
+          "old_line_index": 279,
+          "old_text": "\"Do what you like...\"",
+          "steam_koe_id": 721490200,
+          "steam_offset": 15830,
+          "steam_line_index": 86,
+          "steam_text": "\"Do what you want...\""
+        },
+        {
+          "old_offset": 53736,
+          "old_text_offset": 53759,
+          "old_line_index": 283,
+          "old_text": "\"Did she do something rude again?\"",
+          "steam_koe_id": 721490210,
+          "steam_offset": 16981,
+          "steam_line_index": 90,
+          "steam_text": "\"Did she do anything rude?\""
+        },
+        {
+          "old_offset": 54800,
+          "old_text_offset": 55135,
+          "old_line_index": 287,
+          "old_text": "\"Hng... argh!\"",
+          "steam_koe_id": 721490220,
+          "steam_offset": 17899,
+          "steam_line_index": 94,
+          "steam_text": "\"...arrrggggh!\""
+        }
+      ],
+      "has_unique_memorial": false,
+      "recommended_choices": [
+        "Memorial Canon (Voiced)",
+        "Combined (2005 H-Scenes + Voiced Bridge)"
+      ],
+      "dedup_check": {
+        "cross_memorial_vs_2005_dups": [],
+        "shared_lead_in_dups": [],
+        "shared_ending_dups": []
+      },
+      "notes": "Steam has no unique replacement scene outside the 44-line shared middle bridge S[63..106] (only 4-line and 3-line skip transitions). Choice 1 weaves chronologically: 2005 HCG11 (O[59..254]) -> Steam voiced bridge (S[63..106]) -> 2005 HCG10 (O[301..389]) -> rejoin Steam S[110]. 2 choices only (no redundant Choice 2)."
+    },
+    "SEEN5007": {
+      "sid": 5007,
+      "v1_offsets": {
+        "steam_diverge_offset": 37478,
+        "steam_rejoin_offset": 72610,
+        "old_diverge_offset": 42026,
+        "old_rejoin_offset": 98487,
+        "steam_line_count": 105,
+        "old_line_count": 281
+      },
+      "steam_diverge_offset": 37131,
+      "steam_rejoin_offset": 42282,
+      "old_diverge_offset": 41897,
+      "old_rejoin_offset": 71935,
+      "steam_combined_start_offset": 37131,
+      "steam_combined_end_offset": 42282,
+      "steam_line_count": 29,
+      "old_line_count": 213,
+      "steam_pre_context": [
+        "...she saved me.",
+        "Her smile is just so calming."
+      ],
+      "steam_post_context": [
+        "The two of us go back to sleep... together in a single futon.",
+        "Tomoyo and I are glued together."
+      ],
+      "old_pre_context": [
+        "Tomoya: \"...promise?\"",
+        "Tomoyo: \"Yeah, that’s right.\""
+      ],
+      "old_post_context": [
+        "Tomoyo and I move closer together.",
+        "Tomoyo’s face."
+      ],
+      "mid_scene_bridges": [],
+      "matched_tomoya_lines": [],
+      "has_unique_memorial": true,
+      "recommended_choices": [
+        "Memorial Canon (Voiced)",
+        "Combined (Memorial + 2005 H-Scene)",
+        "2005 Extra Scene"
+      ],
+      "dedup_check": {
+        "cross_memorial_vs_2005_dups": [],
+        "shared_lead_in_dups": [],
+        "shared_ending_dups": []
+      },
+      "notes": "Tightened diverge to exact start of S[290]/O[259] (fixing mid-line v1 offset) and tightened rejoin by 77 lines to S[319]/O[472] (KURO->CG23, BGM11) so the entire 77-line shared ending + Tomo CG39 + credits play once in Steam's voiced script."
+    }
+  }
+}

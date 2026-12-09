@@ -1,4 +1,5 @@
 import json
+import re
 import struct
 import sys
 from collections import defaultdict
@@ -6,11 +7,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import paths
+sys.path.insert(0, str(paths.SCRIPTER_DIR))
+from rl_tool import Scenario, SeenArchive, parse_bytecode
 
 STEAM = paths.STEAM_DIR
 ORIG = paths.PC2005_DIR
 ROOT = paths.REPO_ROOT
 SCENE_MAP = paths.RESEARCH_DIR / "scene_map.json"
+V2_ALIGNMENT = paths.RESEARCH_DIR / "v2_alignment.json"
 STAGE_KOE = paths.STAGE_DIR / "koe"
 VOICE_MAP_OUT = paths.ASSETS_DIR / "voice_id_map.json"
 REPORT_OUT = paths.ASSETS_DIR / "koe_build_report.json"
@@ -66,12 +70,35 @@ def main() -> None:
                 k = int(k_str)
                 needed_by_bank[k // 100000].add(k)
 
+    # Also include any 2005 koePlay IDs referenced inside v2_alignment.json slices
+    if V2_ALIGNMENT.is_file():
+        v2 = json.loads(V2_ALIGNMENT.read_text(encoding="utf-8"))
+        arc_old = SeenArchive.from_file(ORIG / "Seen.txt")
+        for sc_name, cfg in v2.get("scripts", {}).items():
+            sid = int(cfg["sid"])
+            od, or_ = int(cfg["old_diverge_offset"]), int(cfg["old_rejoin_offset"])
+            bridges = cfg.get("mid_scene_bridges") or []
+            ranges: list[tuple[int, int]] = []
+            cur = od
+            for br in bridges:
+                ranges.append((cur, int(br["old_start_offset"])))
+                cur = int(br["old_end_offset"])
+            ranges.append((cur, or_))
+            insns = parse_bytecode(Scenario.parse_raw(arc_old.scenarios[sid]).bytecode)
+            for lo, hi in ranges:
+                for ins in insns:
+                    if lo <= ins.offset < hi and ins.kind == "FUNC" and (ins.op_type, ins.op_module, ins.op_code) == (1, 23, 0):
+                        m = re.search(rb"\(\$\xff(....)", ins.raw, re.S)
+                        if m:
+                            k = struct.unpack("<i", m.group(1))[0]
+                            needed_by_bank[k // 100000].add(k)
+
     voice_id_map: dict[str, int] = {}
     report: dict[str, dict] = {}
 
     for bank in sorted(needed_by_bank):
         fname = f"z{bank:04d}.nwk"
-        steam_nwk = STEAM / "koe" / fname
+        steam_nwk = paths.vanilla_steam_file(Path("koe") / fname)
         orig_nwk = ORIG / "koe" / fname
         assert steam_nwk.exists(), f"Missing Steam bank: {steam_nwk}"
         assert orig_nwk.exists(), f"Missing 2005 bank: {orig_nwk}"

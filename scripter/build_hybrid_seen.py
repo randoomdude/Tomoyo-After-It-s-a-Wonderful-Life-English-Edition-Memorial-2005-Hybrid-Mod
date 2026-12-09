@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
 """
-Builds stage\Seen.txt for the Tomoyo After Hybrid Mod (Phase 1):
+Builds stage\Seen.txt for the Tomoyo After Hybrid Mod (v2 — Deduplicated + Voiced):
 Integrates all 7 2005 Doki EN extra scenes (SEEN0628, SEEN0629, SEEN0630,
 SEEN0701, SEEN0702, SEEN0814, SEEN5007) alongside Steam's Memorial Canon
-voiced scenes with a native Steam 3-way choice prompt at each divergence point.
+voiced scenes using exact v2 alignment data (research/v2_alignment.json):
+  - Tightened diverge/rejoin boundaries so shared lead-ins and shared endings
+    play ONCE in Steam's voiced Memorial bytecode (preserving Tomoya's voice).
+  - Deduplicated Combined branches (Choice 1) that trim overlapping Memorial
+    preludes/epilogues so zero shared lines or voice clips replay.
+  - Chronological mid-scene voiced bridge weaving (SEEN0814: 2005 HCG11 ->
+    Steam's 44-line voiced middle bridge -> 2005 HCG10 -> Steam rejoin) with
+    2 non-redundant choices.
+  - Steam Tomoya koePlay injection for matched Tomoya lines inside 2005 segments.
 """
 
 from __future__ import annotations
@@ -13,7 +21,7 @@ import re
 import struct
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -35,112 +43,54 @@ from rl_tool import (
 sys.path.insert(0, str(SCRIPT_DIR.parent))
 import paths
 
-STEAM_SEEN = paths.STEAM_DIR / "Seen.txt"
+STEAM_SEEN = paths.vanilla_steam_file("Seen.txt")
 OLD_SEEN = paths.PC2005_DIR / "Seen.txt"
 HYBRID_ROOT = paths.REPO_ROOT
 VOICE_MAP_PATH = paths.ASSETS_DIR / "voice_id_map.json"
+V2_ALIGNMENT_PATH = paths.RESEARCH_DIR / "v2_alignment.json"
 STAGE_SEEN = paths.STAGE_DIR / "Seen.txt"
 
 # Unused save-persisted integer variable across all 183 Steam scenarios: intF[1950] (bank 0x05, idx 1950)
 CHOICE_BANK = 0x05
 CHOICE_IDX = 1950
 
-
-# Exact instruction-boundary splice configuration for all 7 Phase 1 scripts:
-# (steam_div, steam_rej, old_div, old_rej, restore_bg, restore_bgm, choice_labels, extra_ext_targets)
-SCENE_CONFIGS = {
+# Per-script visual/audio transition and external-jump metadata complementing v2_alignment.json
+SCENE_VISUAL_CONFIGS: Dict[int, dict] = {
     628: {
-        "steam_div": 11425,
-        "steam_rej": 40027,
-        "old_div": 13862,
-        "old_rej": 48285,
         "restore_bg": "BG001AN1",
         "restore_bgm": None,  # BGM07 unchanged
-        "choices": [
-            "Memorial Canon (Voiced)",
-            "Memorial Canon + 2005 Extra Scene",
-            "2005 Extra Scene Instead",
-        ],
+        # 2005 early-finish jumps target 47597 (just past $05[1]=1 at 47579) -> map directly to L_REJOIN
+        "ext_target_rejoin": [47597],
     },
     629: {
-        "steam_div": 13360,
-        "steam_rej": 24008,
-        "old_div": 13838,
-        "old_rej": 87901,
         "restore_bg": "BG001AY",
         "restore_bgm": "BGM01",
-        "choices": [
-            "Memorial Canon (Voiced)",
-            "Memorial Canon + 2005 Extra Scene",
-            "2005 Extra Scene Instead",
-        ],
         # External jump target 89974 in 2005 SEEN0629 (Tomoyo leaves early) -> clear sprites + Steam @25909
         "ext_target_steam": {89974: 25909},
     },
     630: {
-        "steam_div": 11349,
-        "steam_rej": 36970,
-        "old_div": 9415,
-        "old_rej": 41581,
         "restore_bg": "BG001AY",
         "restore_bgm": "BGM02",
-        "choices": [
-            "Memorial Canon (Voiced)",
-            "Memorial Canon + 2005 Extra Scene",
-            "2005 Extra Scene Instead",
-        ],
     },
     701: {
-        "steam_div": 6419,
-        "steam_rej": 45143,
-        "old_div": 7204,
-        "old_rej": 34537,
         "restore_bg": "BG001AY",
         "restore_bgm": "BGM02",
-        "choices": [
-            "Memorial Canon (Voiced)",
-            "Memorial Canon + 2005 Extra Scene",
-            "2005 Extra Scene Instead",
-        ],
     },
     702: {
-        "steam_div": 5073,
-        "steam_rej": 31641,
-        "old_div": 5926,
-        "old_rej": 48153,
         "restore_bg": "BG001AY",
         "restore_bgm": "BGM02",
-        "choices": [
-            "Memorial Canon (Voiced)",
-            "Memorial Canon + 2005 Extra Scene",
-            "2005 Extra Scene Instead",
-        ],
     },
     814: {
-        "steam_div": 10868,
-        "steam_rej": 21551,
-        "old_div": 13588,
-        "old_rej": 77098,
         "restore_bg": "BG024",
         "restore_bgm": "BGM09",
-        "choices": [
-            "Memorial Canon (Voiced)",
-            "Memorial Canon + 2005 Extra Scene",
-            "2005 Extra Scene Instead",
-        ],
+        # 2005 "Refuse it." choice jumps to 78544 -> clear sprites + Steam @22701 (exact Steam refuse target)
+        "ext_target_steam": {78544: 22701},
+        # Exit Steam voiced middle bridge right before KURO fade @20495 so 2005 HCG10 starts seamlessly on BG024 + CGTM10
+        "bridge_steam_end_override": 20495,
     },
     5007: {
-        "steam_div": 37478,
-        "steam_rej": 49910,
-        "old_div": 42026,
-        "old_rej": 81460,
         "restore_bg": "BG001AN2",
         "restore_bgm": "BGM04B",
-        "choices": [
-            "Memorial Canon (Voiced)",
-            "Memorial Canon + 2005 Original Scene",
-            "2005 Original Scene Instead",
-        ],
     },
 }
 
@@ -190,6 +140,13 @@ def make_bgm_play(bgm_name: str) -> Instruction:
     hdr = struct.pack("<BBBHHB", 0x23, 1, 20, 0, 1, 0)
     args = b"(" + bgm_name.encode("ascii") + b")"
     return Instruction(-1, "FUNC", hdr + args, 1, 20, 0, 1, 0)
+
+
+def make_koeplay(koe_id: int, char_id: int = 5) -> Instruction:
+    """Emit native Steam koePlay(koe_id, char_id): # 01 17 00 00 02 00 01 ($ff<koe_id>$ff<char_id>)."""
+    hdr = struct.pack("<BBBHHB", 0x23, 1, 23, 0, 2, 1)
+    args = b"(" + make_int_lit(koe_id) + make_int_lit(char_id) + b")"
+    return Instruction(-1, "FUNC", hdr + args, 1, 23, 0, 2, 1)
 
 
 def make_restore_scene_state(bg_name: Optional[str], bgm_name: Optional[str], clear_sprites: bool = True) -> List[Instruction]:
@@ -347,22 +304,28 @@ def convert_2005_slice(
     steam_sc: Scenario,
     voice_map: Dict[str, int],
     ext_target_labels: Dict[int, str],
-) -> Tuple[List[Instruction], Dict[str, int]]:
+    rejoin_label: str,
+    tomoya_voice_inject: Dict[int, int],
+    slice_tag: str = "main",
+    next_kidoku_line: Optional[int] = None,
+) -> Tuple[List[Instruction], Dict[str, int], int]:
     """
     Convert 2005 instructions in [old_div, old_rej) into native Steam instructions:
     - Strip ALL rlBabel calls (strclear strS[1901], strcpy strS[1900], gosub rlBabel_helper,
       strcpy strS[1903..1910] for select, ###PRINT inside select)
     - Re-emit dialogue & speaker names in native Steam format
+    - Inject Steam Tomoya koePlay(steam_koe_id, 5) for matched Tomoya lines
     - Re-emit 2005 selects in native Steam format
-    - Remap all koePlay IDs using voice_map
+    - Remap all 2005 koePlay IDs using voice_map
     - Append unique kidoku IDs to steam_sc.kidoku
     - Preserve all internal 2005 jumps via symbolic labels
     """
     rlbabel_cutoff = len(old_sc.bytecode) - 1000
     slice_insns = [ins for ins in old_insns if old_div <= ins.offset < old_rej]
+    lbl_prefix = f"OLD_{sid}_{slice_tag}"
 
     # Collect all internal jump targets so we know which offsets need labels
-    needed_targets: set[int] = set()
+    needed_targets: Set[int] = set()
     for ins in slice_insns:
         for t in ins.get_jump_targets():
             if ins.op_code == 5 and t >= rlbabel_cutoff:
@@ -370,19 +333,29 @@ def convert_2005_slice(
             if old_div <= t < old_rej:
                 needed_targets.add(t)
             elif t == old_rej:
-                pass  # will map to L_REJOIN
+                pass  # will map to rejoin_label
             elif t in ext_target_labels:
                 pass
             else:
                 raise ValueError(
-                    f"SEEN{sid:04d}: Unexpected external jump in 2005 slice from @{ins.offset} to @{t}"
+                    f"SEEN{sid:04d} ({slice_tag}): Unexpected external jump in 2005 slice from @{ins.offset} to @{t}"
                 )
 
     out: List[Instruction] = []
     pending_labels: List[str] = []
     select_opts: Dict[int, str] = {}
-    stats = {"lines": 0, "koe_remapped": 0, "selects_converted": 0, "rlbabel_stripped": 0}
-    next_kidoku_line = max(steam_sc.kidoku) + 10 if steam_sc.kidoku else 10000
+    stats = {
+        "lines": 0,
+        "koe_remapped": 0,
+        "tomoya_koe_injected": 0,
+        "selects_converted": 0,
+        "rlbabel_stripped": 0,
+    }
+    if next_kidoku_line is None:
+        next_kidoku_line = max(steam_sc.kidoku) + 10 if steam_sc.kidoku else 10000
+
+    expected_tomoya_offs = {off for off in tomoya_voice_inject if old_div <= off < old_rej}
+    injected_tomoya_offs: Set[int] = set()
 
     def emit(new_ins: Instruction) -> None:
         nonlocal pending_labels
@@ -398,7 +371,7 @@ def convert_2005_slice(
 
     for ins in slice_insns:
         if ins.offset in needed_targets:
-            pending_labels.append(f"OLD_{sid}_{ins.offset}")
+            pending_labels.append(f"{lbl_prefix}_{ins.offset}")
 
         # 1. Strip rlBabel helper gosubs
         if ins.kind == "FUNC" and ins.op_type == 0 and ins.op_module == 1 and ins.op_code == 5:
@@ -415,11 +388,15 @@ def convert_2005_slice(
                 stats["rlbabel_stripped"] += 1
                 continue
             elif str_idx == 1900 and ins.op_code == 0:
-                # strcpy(strS[1900], "...") -> native Steam TEXT!
+                # strcpy(strS[1900], "...") -> optional Tomoya koePlay + native Steam TEXT!
                 q = _extract_quoted_bytes(ins.raw)
                 if q is None:
                     raise ValueError(f"SEEN{sid:04d} @{ins.offset}: strS[1900] without quotes: {ins.raw!r}")
                 speaker, text = _clean_rlbabel_text(q)
+                if ins.offset in tomoya_voice_inject:
+                    emit(make_koeplay(tomoya_voice_inject[ins.offset], char_id=5))
+                    stats["tomoya_koe_injected"] += 1
+                    injected_tomoya_offs.add(ins.offset)
                 emit(make_steam_text_insn(speaker, text))
                 stats["lines"] += 1
                 continue
@@ -462,7 +439,7 @@ def convert_2005_slice(
             stats["koe_remapped"] += 1
             continue
 
-        # 6. Strip rlBabel select-prep calldll (2, 1, 12) calls (e.g. calldll(1, 200, -1, strS[1903], ...))
+        # 6. Strip rlBabel select-prep calldll (2, 1, 12) calls
         if ins.kind == "FUNC" and ins.op_type == 2 and ins.op_module == 1 and ins.op_code == 12:
             stats["rlbabel_stripped"] += 1
             continue
@@ -472,9 +449,9 @@ def convert_2005_slice(
             j_labels: List[str] = []
             for t in ins.get_jump_targets():
                 if old_div <= t < old_rej:
-                    j_labels.append(f"OLD_{sid}_{t}")
+                    j_labels.append(f"{lbl_prefix}_{t}")
                 elif t == old_rej:
-                    j_labels.append(f"L_REJOIN_{sid}")
+                    j_labels.append(rejoin_label)
                 elif t in ext_target_labels:
                     j_labels.append(ext_target_labels[t])
                 else:
@@ -512,66 +489,74 @@ def convert_2005_slice(
     for lbl in pending_labels:
         out.append(Instruction(-1, "LINE", b"\n\x00\x00", label=lbl))
 
-    return out, stats
+    if injected_tomoya_offs != expected_tomoya_offs:
+        missing = sorted(expected_tomoya_offs - injected_tomoya_offs)
+        raise RuntimeError(f"SEEN{sid:04d} ({slice_tag}): Failed to inject Tomoya koePlay at offsets {missing}")
+
+    return out, stats, next_kidoku_line
 
 
 # ---------------------------------------------------------------------------
-# Main patcher for one scenario
+# Main patcher for one scenario (v2 segmented splicing)
 # ---------------------------------------------------------------------------
 
 def patch_scenario(
     sid: int,
+    align_cfg: dict,
+    vis_cfg: dict,
     steam_raw: bytes,
     old_raw: bytes,
     voice_map: Dict[str, int],
 ) -> Tuple[bytes, Dict[str, int]]:
-    cfg = SCENE_CONFIGS[sid]
     steam_sc = Scenario.parse_raw(steam_raw)
     old_sc = Scenario.parse_raw(old_raw)
     steam_insns = parse_bytecode(steam_sc.bytecode)
     old_insns = parse_bytecode(old_sc.bytecode)
 
-    sd = cfg["steam_div"]
-    sr = cfg["steam_rej"]
-    od = cfg["old_div"]
-    or_ = cfg["old_rej"]
+    sd = int(align_cfg["steam_diverge_offset"])
+    sr = int(align_cfg["steam_rejoin_offset"])
+    od = int(align_cfg["old_diverge_offset"])
+    or_ = int(align_cfg["old_rejoin_offset"])
+    has_unique_memorial = bool(align_cfg["has_unique_memorial"])
+    choices: List[str] = list(align_cfg["recommended_choices"])
+    bridges: List[dict] = list(align_cfg.get("mid_scene_bridges") or [])
+
+    tomoya_voice_inject: Dict[int, int] = {
+        int(m["old_text_offset"]): int(m["steam_koe_id"])
+        for m in align_cfg.get("matched_tomoya_lines") or []
+    }
 
     # Locate exact indices in steam_insns
-    div_idx = next(i for i, ins in enumerate(steam_insns) if ins.offset == sd)
-    rej_idx = next(i for i, ins in enumerate(steam_insns) if ins.offset == sr)
+    idx_by_off = {ins.offset: i for i, ins in enumerate(steam_insns)}
+    div_idx = idx_by_off[sd]
+    rej_idx = idx_by_off[sr]
 
-    ext_target_steam: Dict[int, int] = cfg.get("ext_target_steam", {})
-    ext_target_labels: Dict[int, str] = {old_t: f"L_EXT_{sid}_{old_t}" for old_t in ext_target_steam}
-
-    # Convert 2005 slice (also appends new kidoku entries to steam_sc.kidoku)
-    old_converted, stats = convert_2005_slice(
-        sid, old_sc, old_insns, od, or_, steam_sc, voice_map, ext_target_labels
-    )
-
-    # Build new instruction stream:
-    #   [0 .. div_idx)                   <- Steam pre-diverge
-    #   <CHOICE PROMPT>                  <- Native Steam 3-way select -> intF[1950]
-    #     if intF[1950] == 2 -> L_OLD_START
-    #   [div_idx .. rej_idx)             <- Steam Memorial Canon (100% intact!)
-    #   if intF[1950] == 0 -> L_REJOIN   <- Choice 0 skips straight to L_REJOIN
-    #   <RESTORE PRE-DIVERGE BG/BGM>     <- Choice 1 transitions cleanly into 2005 Extra Scene
-    #   L_OLD_START:
-    #   <converted 2005 slice>
-    #   goto L_REJOIN (implicit fallthrough, or explicit before ext stubs)
-    #   [optional L_EXT_* stubs -> clear sprites + goto Steam target]
-    #   L_REJOIN:
-    #   [rej_idx .. end)                 <- Steam post-rejoin (100% intact!)
-
-    lbl_old_start = f"L_OLD_START_{sid}"
     lbl_rejoin = f"L_REJOIN_{sid}"
+    lbl_mem_end = f"L_MEM_END_{sid}"
+
+    ext_target_steam: Dict[int, int] = dict(vis_cfg.get("ext_target_steam") or {})
+    ext_target_labels: Dict[int, str] = {old_t: f"L_EXT_{sid}_{old_t}" for old_t in ext_target_steam}
+    for rej_t in vis_cfg.get("ext_target_rejoin") or []:
+        ext_target_labels[int(rej_t)] = lbl_rejoin
 
     new_insns: List[Instruction] = []
-    # Track original Steam offset -> index in new_insns (so we build orig_offset_map!)
     steam_orig_to_new_idx: Dict[int, int] = {}
 
-    def add_steam_range(lo: int, hi: int, first_label: Optional[str] = None) -> None:
+    def add_steam_range(
+        lo: int,
+        hi: int,
+        first_label: Optional[str] = None,
+        redirect_rejoin_to: Optional[str] = None,
+        skip_first_orig_map: bool = False,
+    ) -> None:
         for k in range(lo, hi):
             orig = steam_insns[k]
+            j_labels: Optional[List[str]] = None
+            if redirect_rejoin_to and orig.jump_rel_offsets:
+                tgts = orig.get_jump_targets()
+                if sr in tgts:
+                    assert len(tgts) == 1, f"SEEN{sid:04d} @{orig.offset}: multi-target jump to sr"
+                    j_labels = [redirect_rejoin_to]
             copied = Instruction(
                 offset=orig.offset,
                 kind=orig.kind,
@@ -582,57 +567,190 @@ def patch_scenario(
                 argc=orig.argc,
                 overload=orig.overload,
                 jump_rel_offsets=list(orig.jump_rel_offsets),
+                jump_labels=j_labels,
             )
             if k == lo and first_label:
                 copied.label = first_label
-            # If any ext_target_steam points to this Steam offset, give it a label too
             for old_t, st_t in ext_target_steam.items():
-                if orig.offset == st_t:
-                    if copied.label is None:
-                        copied.label = f"L_STEAM_{sid}_{st_t}"
-            steam_orig_to_new_idx[orig.offset] = len(new_insns)
+                if orig.offset == st_t and copied.label is None:
+                    copied.label = f"L_STEAM_{sid}_{st_t}"
+            if not (k == lo and skip_first_orig_map):
+                steam_orig_to_new_idx[orig.offset] = len(new_insns)
             new_insns.append(copied)
 
-    # 1. Pre-diverge Steam
+    # 1. Pre-diverge Steam [0 .. div_idx)
     add_steam_range(0, div_idx)
 
-    # 2. Native Steam 3-way choice prompt
-    # If anything in Steam jumped to `sd`, we want it to land on the choice prompt!
-    choice_start_idx = len(new_insns)
-    new_insns.append(make_func_noargs(1, 31, 1))  # select prep (matches Steam SEEN0630)
-    new_insns.append(make_select(cfg["choices"], base_line=900))
+    # 2. Native Steam choice prompt -> intF[1950]
+    new_insns.append(make_func_noargs(1, 31, 1))
+    new_insns.append(make_select(choices, base_line=900))
     new_insns.append(make_store_to_var(CHOICE_BANK, CHOICE_IDX))
-    new_insns.append(make_func_noargs(1, 31, 1))  # select cleanup
-    new_insns.append(make_goto_if_var_eq(CHOICE_BANK, CHOICE_IDX, 2, lbl_old_start))
+    new_insns.append(make_func_noargs(1, 31, 1))
 
-    # 3. Steam Memorial Canon [div_idx .. rej_idx) — 100% intact!
-    add_steam_range(div_idx, rej_idx)
-    # Note: keep steam_orig_to_new_idx[sd] pointing to choice_start_idx if nothing inside jumps back to sd
-    # (we already verified 0 Steam jumps cross [sd, sr)).
+    if has_unique_memorial:
+        # -------------------------------------------------------------------
+        # Pattern A: 3-way choice (SEEN0628, 0629, 0630, 0701, 0702, 5007)
+        #   Choice 0: Full Steam Memorial Canon [sd .. sr) -> L_REJOIN
+        #   Choice 1: Deduplicated Memorial [sc_start .. sc_end) -> restore -> 2005 [od .. or_) -> L_REJOIN
+        #   Choice 2: 2005 [od .. or_) -> L_REJOIN
+        # -------------------------------------------------------------------
+        assert len(choices) == 3, f"SEEN{sid:04d}: expected 3 choices, got {len(choices)}"
+        sc_start = int(align_cfg["steam_combined_start_offset"])
+        sc_end = int(align_cfg["steam_combined_end_offset"])
+        sc_start_idx = idx_by_off[sc_start]
+        sc_end_idx = idx_by_off[sc_end]
 
-    # 4. After Memorial Canon: if Choice 0 (Memorial Canon only), jump straight to L_REJOIN
-    new_insns.append(make_goto_if_var_eq(CHOICE_BANK, CHOICE_IDX, 0, lbl_rejoin))
+        lbl_old_start = f"L_OLD_START_{sid}"
+        lbl_comb_mem_start = f"L_COMB_MEM_{sid}"
+        lbl_trans_to_old = f"L_TRANS_OLD_{sid}"
 
-    # 5. Choice 1 transition: restore pre-diverge BG/BGM + clear sprites before 2005 Extra Scene
-    new_insns.extend(make_restore_scene_state(cfg["restore_bg"], cfg["restore_bgm"], clear_sprites=True))
+        # Convert 2005 slice [od .. or_) with Tomoya koePlay injection
+        old_converted, stats, _ = convert_2005_slice(
+            sid=sid,
+            old_sc=old_sc,
+            old_insns=old_insns,
+            old_div=od,
+            old_rej=or_,
+            steam_sc=steam_sc,
+            voice_map=voice_map,
+            ext_target_labels=ext_target_labels,
+            rejoin_label=lbl_rejoin,
+            tomoya_voice_inject=tomoya_voice_inject,
+            slice_tag="main",
+        )
+        stats["bridge_tomoya_native"] = 0
 
-    # 6. L_OLD_START + converted 2005 slice
-    old_start_marker = Instruction(-1, "LINE", b"\n\x00\x00", label=lbl_old_start)
-    new_insns.append(old_start_marker)
-    new_insns.extend(old_converted)
+        # Dispatch after choice prompt
+        new_insns.append(make_goto_if_var_eq(CHOICE_BANK, CHOICE_IDX, 2, lbl_old_start))
+        if sc_start > sd:
+            new_insns.append(make_goto_if_var_eq(CHOICE_BANK, CHOICE_IDX, 1, lbl_comb_mem_start))
+            add_steam_range(div_idx, sc_start_idx, redirect_rejoin_to=lbl_mem_end)
+            add_steam_range(sc_start_idx, sc_end_idx, first_label=lbl_comb_mem_start, redirect_rejoin_to=lbl_mem_end)
+        else:
+            add_steam_range(div_idx, sc_end_idx, redirect_rejoin_to=lbl_mem_end)
 
-    # 7. If there are external target stubs (SEEN0629 early leave), jump over them to L_REJOIN
+        if sc_end < sr:
+            # Choice 1 exits Memorial right before overlapping tail [sc_end .. sr)
+            # Map orig sc_end to this gate so internal jumps targeting sc_end (e.g. SEEN0630 @35717->35769) hit it!
+            steam_orig_to_new_idx[sc_end] = len(new_insns)
+            new_insns.append(make_goto_if_var_eq(CHOICE_BANK, CHOICE_IDX, 1, lbl_trans_to_old))
+            add_steam_range(sc_end_idx, rej_idx, redirect_rejoin_to=lbl_mem_end, skip_first_orig_map=True)
+
+        # End of Memorial block: Choice 0 skips to L_REJOIN; Choice 1 falls through to restore + 2005
+        mem_end_gate = make_goto_if_var_eq(CHOICE_BANK, CHOICE_IDX, 0, lbl_rejoin)
+        mem_end_gate.label = lbl_mem_end
+        new_insns.append(mem_end_gate)
+
+        # Transition from Memorial -> 2005 (Choice 1 only)
+        trans_marker = Instruction(-1, "LINE", b"\n\x00\x00", label=lbl_trans_to_old)
+        new_insns.append(trans_marker)
+        new_insns.extend(make_restore_scene_state(vis_cfg["restore_bg"], vis_cfg["restore_bgm"], clear_sprites=True))
+
+        # 2005 Extra Scene (Choice 1 & Choice 2)
+        old_start_marker = Instruction(-1, "LINE", b"\n\x00\x00", label=lbl_old_start)
+        new_insns.append(old_start_marker)
+        new_insns.extend(old_converted)
+
+    else:
+        # -------------------------------------------------------------------
+        # Pattern B: 2-way choice with chronological mid-scene Steam voiced bridge (SEEN0814)
+        #   Choice 0: Full Steam Memorial Canon [sd .. sr) -> L_REJOIN
+        #   Choice 1: 2005 Part 1 [od .. b_old_start) -> Steam voiced bridge [b_st_start .. b_st_end)
+        #             -> 2005 Part 2 [b_old_end .. or_) -> L_REJOIN
+        # -------------------------------------------------------------------
+        assert len(choices) == 2 and len(bridges) == 1, f"SEEN{sid:04d}: expected 2 choices + 1 bridge"
+        br = bridges[0]
+        b_st_start = int(br["steam_post_cg_start_offset"])
+        b_st_end = int(vis_cfg.get("bridge_steam_end_override", br["steam_end_offset"]))
+        b_old_start = int(br["old_start_offset"])
+        b_old_end = int(br["old_end_offset"])
+
+        b_st_start_idx = idx_by_off[b_st_start]
+        b_st_end_idx = idx_by_off[b_st_end]
+
+        lbl_old_p1 = f"L_OLD_P1_{sid}"
+        lbl_old_p2 = f"L_OLD_P2_{sid}"
+        lbl_bridge_start = f"L_BRIDGE_{sid}"
+
+        # Convert 2005 Part 1 [od .. b_old_start) -> jumps to lbl_bridge_start at end
+        p1_converted, stats_p1, next_k = convert_2005_slice(
+            sid=sid,
+            old_sc=old_sc,
+            old_insns=old_insns,
+            old_div=od,
+            old_rej=b_old_start,
+            steam_sc=steam_sc,
+            voice_map=voice_map,
+            ext_target_labels=ext_target_labels,
+            rejoin_label=lbl_bridge_start,
+            tomoya_voice_inject=tomoya_voice_inject,
+            slice_tag="p1",
+        )
+        # Convert 2005 Part 2 [b_old_end .. or_) -> jumps to lbl_rejoin at end
+        p2_converted, stats_p2, _ = convert_2005_slice(
+            sid=sid,
+            old_sc=old_sc,
+            old_insns=old_insns,
+            old_div=b_old_end,
+            old_rej=or_,
+            steam_sc=steam_sc,
+            voice_map=voice_map,
+            ext_target_labels=ext_target_labels,
+            rejoin_label=lbl_rejoin,
+            tomoya_voice_inject=tomoya_voice_inject,
+            slice_tag="p2",
+            next_kidoku_line=next_k,
+        )
+        stats = {k: stats_p1[k] + stats_p2[k] for k in stats_p1}
+        # Count native Tomoya koePlay IDs played inside the shared Steam bridge
+        stats["bridge_tomoya_native"] = sum(
+            1 for m in align_cfg.get("matched_tomoya_lines") or []
+            if b_old_start <= int(m["old_text_offset"]) < b_old_end
+        )
+
+        # Choice 1 jumps to 2005 Part 1 (HCG11)
+        new_insns.append(make_goto_if_var_eq(CHOICE_BANK, CHOICE_IDX, 1, lbl_old_p1))
+
+        # Steam pre-bridge [div_idx .. b_st_start_idx) (Choice 0 only)
+        add_steam_range(div_idx, b_st_start_idx, redirect_rejoin_to=lbl_mem_end)
+
+        # Shared Steam voiced middle bridge [b_st_start_idx .. b_st_end_idx) (Choice 0 & Choice 1!)
+        add_steam_range(b_st_start_idx, b_st_end_idx, first_label=lbl_bridge_start, redirect_rejoin_to=lbl_mem_end)
+
+        # At b_st_end: Choice 1 exits bridge right before KURO fade -> 2005 Part 2 (HCG10)
+        steam_orig_to_new_idx[b_st_end] = len(new_insns)
+        new_insns.append(make_goto_if_var_eq(CHOICE_BANK, CHOICE_IDX, 1, lbl_old_p2))
+
+        # Steam post-bridge [b_st_end_idx .. rej_idx) (Choice 0 only)
+        add_steam_range(b_st_end_idx, rej_idx, redirect_rejoin_to=lbl_mem_end, skip_first_orig_map=True)
+
+        # Choice 0 jumps over 2005 blocks to L_REJOIN
+        mem_end_goto = make_goto(lbl_rejoin)
+        mem_end_goto.label = lbl_mem_end
+        new_insns.append(mem_end_goto)
+
+        # 2005 Part 1 (HCG11) -> jump into Steam voiced middle bridge
+        p1_marker = Instruction(-1, "LINE", b"\n\x00\x00", label=lbl_old_p1)
+        new_insns.append(p1_marker)
+        new_insns.extend(p1_converted)
+        new_insns.append(make_goto(lbl_bridge_start))
+
+        # 2005 Part 2 (HCG10) -> fall through (or jump over stubs) to L_REJOIN
+        p2_marker = Instruction(-1, "LINE", b"\n\x00\x00", label=lbl_old_p2)
+        new_insns.append(p2_marker)
+        new_insns.extend(p2_converted)
+
+    # Optional external target stubs (SEEN0629 early leave, SEEN0814 refuse choice)
     if ext_target_steam:
         new_insns.append(make_goto(lbl_rejoin))
         for old_t, st_t in ext_target_steam.items():
             stub_lbl = ext_target_labels[old_t]
             stub_marker = Instruction(-1, "LINE", b"\n\x00\x00", label=stub_lbl)
             new_insns.append(stub_marker)
-            # Clear sprites cleanly before jumping to Steam's "She leaves the room..."
             new_insns.extend(make_restore_scene_state(bg_name=None, bgm_name=None, clear_sprites=True))
             new_insns.append(make_goto(f"L_STEAM_{sid}_{st_t}"))
 
-    # 8. L_REJOIN + Steam post-rejoin [rej_idx .. end)
+    # L_REJOIN + Steam post-rejoin [rej_idx .. end)
     add_steam_range(rej_idx, len(steam_insns), first_label=lbl_rejoin)
 
     # Compute exact new byte offsets for every instruction in new_insns
@@ -655,7 +773,7 @@ def patch_scenario(
     if errs:
         raise RuntimeError(f"SEEN{sid:04d} post-assembly validation failed: {errs[:5]}")
 
-    # Verify ZERO calldll (2, 1, 12) and ZERO strS[1900..1910] remain
+    # Verify ZERO calldll (2, 1, 12) and ZERO strS[1900..1920] remain
     for vi in verify_insns:
         if vi.kind == "FUNC" and vi.op_type == 2 and vi.op_module == 1 and vi.op_code == 12:
             raise RuntimeError(f"SEEN{sid:04d}: Residual calldll at @{vi.offset}!")
@@ -674,25 +792,43 @@ def patch_scenario(
     stats["orig_bytes"] = len(steam_sc.bytecode)
     stats["new_bytes"] = len(rebuilt.bytecode)
     stats["kidoku_count"] = len(rebuilt.kidoku)
+    stats["choices_count"] = len(choices)
     return repacked, stats
 
 
 def main() -> None:
-    print("Loading Steam Seen.txt, 2005 Seen.txt, and voice_id_map.json...")
+    print("Loading vanilla Steam Seen.txt, 2005 Seen.txt, voice_id_map.json, and v2_alignment.json...")
     arc_steam = SeenArchive.from_file(STEAM_SEEN)
     arc_old = SeenArchive.from_file(OLD_SEEN)
     voice_map: Dict[str, int] = json.loads(VOICE_MAP_PATH.read_text(encoding="utf-8"))
-    print(f"  Steam scenarios: {len(arc_steam.scenarios)}, 2005 scenarios: {len(arc_old.scenarios)}, voice_map entries: {len(voice_map)}")
+    v2_align = json.loads(V2_ALIGNMENT_PATH.read_text(encoding="utf-8"))
+    scripts_cfg: Dict[str, dict] = v2_align["scripts"]
+    print(
+        f"  Steam scenarios: {len(arc_steam.scenarios)}, 2005 scenarios: {len(arc_old.scenarios)}, "
+        f"voice_map entries: {len(voice_map)}, v2 scripts: {len(scripts_cfg)}"
+    )
 
     out_scenarios = dict(arc_steam.scenarios)
-    for sid in sorted(SCENE_CONFIGS.keys()):
-        print(f"Patching SEEN{sid:04d}...")
-        repacked, stats = patch_scenario(sid, arc_steam.scenarios[sid], arc_old.scenarios[sid], voice_map)
+    total_tomoya_injected = 0
+    total_tomoya_bridge = 0
+    for sc_name in sorted(scripts_cfg.keys()):
+        align_cfg = scripts_cfg[sc_name]
+        sid = int(align_cfg["sid"])
+        vis_cfg = SCENE_VISUAL_CONFIGS[sid]
+        print(f"Patching {sc_name} (v2)...")
+        repacked, stats = patch_scenario(
+            sid, align_cfg, vis_cfg, arc_steam.scenarios[sid], arc_old.scenarios[sid], voice_map
+        )
         out_scenarios[sid] = repacked
+        total_tomoya_injected += stats["tomoya_koe_injected"]
+        total_tomoya_bridge += stats["bridge_tomoya_native"]
         print(
-            f"  SEEN{sid:04d} OK: {stats['orig_bytes']}B -> {stats['new_bytes']}B, "
-            f"+{stats['lines']} 2005 lines, {stats['koe_remapped']} koePlay remapped, "
-            f"{stats['selects_converted']} selects converted, {stats['rlbabel_stripped']} rlBabel ops stripped, "
+            f"  {sc_name} OK: {stats['orig_bytes']}B -> {stats['new_bytes']}B, "
+            f"{stats['choices_count']} choices, +{stats['lines']} 2005 lines, "
+            f"{stats['koe_remapped']} 2005 koePlay remapped, "
+            f"{stats['tomoya_koe_injected']} Tomoya koePlay injected, "
+            f"{stats['bridge_tomoya_native']} bridge Tomoya native, "
+            f"{stats['selects_converted']} selects, {stats['rlbabel_stripped']} rlBabel stripped, "
             f"kidoku={stats['kidoku_count']}"
         )
 
@@ -703,12 +839,18 @@ def main() -> None:
     # Full archive reload & sanity check
     reloaded = SeenArchive.from_file(STAGE_SEEN)
     assert len(reloaded.scenarios) == 183, f"Expected 183 scenarios, got {len(reloaded.scenarios)}"
-    for sid in sorted(SCENE_CONFIGS.keys()):
+    for sc_name in sorted(scripts_cfg.keys()):
+        sid = int(scripts_cfg[sc_name]["sid"])
         sc = Scenario.parse_raw(reloaded.scenarios[sid])
         insns = parse_bytecode(sc.bytecode)
         errs = validate_instructions(sc, insns)
-        assert not errs, f"Reload validation failed on SEEN{sid:04d}: {errs[:3]}"
-    print(f"SUCCESS! {STAGE_SEEN} written ({STAGE_SEEN.stat().st_size:,} bytes) and verified across all 7 patched scenarios + 183 archive slots.")
+        assert not errs, f"Reload validation failed on {sc_name}: {errs[:3]}"
+    print(
+        f"SUCCESS! v2 {STAGE_SEEN} written ({STAGE_SEEN.stat().st_size:,} bytes) and verified across "
+        f"all 7 patched scenarios + 183 archive slots "
+        f"(Tomoya voices: {total_tomoya_injected} injected + {total_tomoya_bridge} native bridge = "
+        f"{total_tomoya_injected + total_tomoya_bridge} matched)."
+    )
 
 
 if __name__ == "__main__":

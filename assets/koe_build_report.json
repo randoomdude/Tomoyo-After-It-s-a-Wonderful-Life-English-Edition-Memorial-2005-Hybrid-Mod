@@ -71,11 +71,11 @@
   },
   "z5007.nwk": {
     "steam_clips": 88,
-    "added_2005_clips": 76,
-    "merged_clips": 164,
-    "size_bytes": 20113283,
+    "added_2005_clips": 77,
+    "merged_clips": 165,
+    "size_bytes": 20278767,
     "new_local_range": [
-      80400,
+      80396,
       80763
     ]
   }

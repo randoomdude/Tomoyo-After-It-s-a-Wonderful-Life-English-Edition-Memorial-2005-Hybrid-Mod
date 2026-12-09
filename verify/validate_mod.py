@@ -138,7 +138,7 @@ def normalize_text(s: str) -> str:
 
 
 def load_dstracks(steam_dir: str) -> Set[str]:
-    ini_path = os.path.join(steam_dir, "Gameexe.ini")
+    ini_path = str(paths.vanilla_steam_file("Gameexe.ini", Path(steam_dir)))
     tracks: Set[str] = set()
     with open(ini_path, "rb") as f:
         text = f.read().decode("cp932", errors="replace")
@@ -162,16 +162,10 @@ def _parse_var_ref(raw: bytes) -> Optional[Tuple[int, int]]:
     return None
 
 
-def _eval_simple_cond(cond_raw: bytes, env: Dict[Any, int]) -> Optional[bool]:
-    """Evaluate simple condition '(lhs <op> rhs)' or '(var)' against env.
-    Returns True/False if statically known under env, else None (unknown -> explore both).
-    """
-    if not (cond_raw.startswith(b"(") and cond_raw.endswith(b")")):
-        return None
-    inner = cond_raw[1:-1]
+def _eval_expr_bool(inner: bytes, env: Dict[Any, int]) -> Optional[bool]:
+    """Evaluate a RealLive condition expression (possibly without outer parens)."""
     # Strip balanced outer parens if any
     while inner.startswith(b"(") and inner.endswith(b")"):
-        # verify matching
         d = 0
         ok = True
         for i, ch in enumerate(inner):
@@ -186,6 +180,31 @@ def _eval_simple_cond(cond_raw: bytes, env: Dict[Any, int]) -> Optional[bool]:
             inner = inner[1:-1]
         else:
             break
+
+    # First handle top-level logical || (0x3d) and && (0x3c)
+    for target_op in (0x3D, 0x3C):
+        depth = 0
+        for i in range(len(inner) - 1):
+            c = inner[i]
+            if c in (0x28, 0x5B):
+                depth += 1
+            elif c in (0x29, 0x5D):
+                depth -= 1
+            elif c == 0x5C and depth == 0 and inner[i + 1] == target_op:
+                lb = _eval_expr_bool(inner[:i], env)
+                rb = _eval_expr_bool(inner[i + 2 :], env)
+                if target_op == 0x3D:
+                    if lb is True or rb is True:
+                        return True
+                    if lb is False and rb is False:
+                        return False
+                    return None
+                else:
+                    if lb is False or rb is False:
+                        return False
+                    if lb is True and rb is True:
+                        return True
+                    return None
 
     def eval_term(t: bytes) -> Optional[int]:
         if t == b"$\xc8":
@@ -230,6 +249,56 @@ def _eval_simple_cond(cond_raw: bytes, env: Dict[Any, int]) -> Optional[bool]:
     if v is not None:
         return v != 0
     return None
+
+
+def _eval_simple_cond(cond_raw: bytes, env: Dict[Any, int]) -> Optional[bool]:
+    """Evaluate simple condition '(lhs <op> rhs)' or '(var)' against env.
+    Returns True/False if statically known under env, else None (unknown -> explore both).
+    """
+    if not (cond_raw.startswith(b"(") and cond_raw.endswith(b")")):
+        return None
+    return _eval_expr_bool(cond_raw[1:-1], env)
+
+
+def _eval_selector_expr(expr_raw: bytes, env: Dict[Any, int]) -> Optional[int]:
+    """Evaluate '(expr)' selector for goto_on / goto_case."""
+    if not (expr_raw.startswith(b"(") and expr_raw.endswith(b")")):
+        return None
+    inner = expr_raw[1:-1]
+    if inner == b"$\xc8":
+        return env.get("store")
+    if len(inner) == 6 and inner[0] == 0x24 and inner[1] == 0xFF:
+        return struct.unpack_from("<i", inner, 2)[0]
+    vr = _parse_var_ref(inner)
+    if vr is not None:
+        return env.get(vr)
+    return None
+
+
+def _parse_goto_case_targets(args_raw: bytes) -> Optional[Dict[Optional[int], int]]:
+    """Parse goto_case '{ (expr)<u32> ... }' into {case_int_or_None: target_offset}."""
+    bpos = args_raw.find(b"{")
+    if bpos == -1 or not args_raw.endswith(b"}"):
+        return None
+    p = bpos + 1
+    end = len(args_raw) - 1
+    mapping: Dict[Optional[int], int] = {}
+    while p < end:
+        if args_raw[p] != 0x28:
+            return None
+        close = args_raw.find(b")", p + 1)
+        if close == -1 or close + 5 > end:
+            return None
+        expr = args_raw[p + 1 : close]
+        tgt = struct.unpack_from("<I", args_raw, close + 1)[0]
+        if expr == b"":
+            mapping[None] = tgt
+        elif len(expr) == 6 and expr[0] == 0x24 and expr[1] == 0xFF:
+            mapping[struct.unpack_from("<i", expr, 2)[0]] = tgt
+        else:
+            return None
+        p = close + 5
+    return mapping
 
 
 def _parse_assign_simple(raw: bytes) -> Optional[Tuple[Any, int, Any]]:
@@ -280,15 +349,22 @@ def trace_choice_option(
     work: List[Tuple[int, Dict[Any, int]]] = [(select_idx + 1, init_env)]
 
     visited_indices: Set[int] = set()
+    edges: Dict[int, Set[int]] = defaultdict(set)
     texts: List[str] = []
     cgs: List[str] = []
     koe_ids: List[Tuple[int, int, int, int]] = []
+    koe_events: List[Tuple[int, Tuple[int, int, int, int]]] = []
+    text_events: List[Tuple[int, str]] = []
     seen_text_idx: Set[int] = set()
     seen_cg_idx: Set[int] = set()
     seen_koe_idx: Set[int] = set()
     reached_end = False
     stopped_at: Set[int] = set()
     steps = 0
+
+    def push(src_idx: int, dst_idx: int, next_env: Dict[Any, int]) -> None:
+        edges[src_idx].add(dst_idx)
+        work.append((dst_idx, next_env))
 
     while work and steps < max_steps:
         idx, env = work.pop()
@@ -300,7 +376,7 @@ def trace_choice_option(
             stopped_at.add(ins.offset)
             continue
 
-        # Keep env small: only track 'store' and up to 4 choice-derived vars
+        # Keep env small: only track 'store' and choice-derived vars
         state_key = (idx, tuple(sorted((str(k), v) for k, v in env.items())))
         if state_key in visited:
             continue
@@ -316,7 +392,8 @@ def trace_choice_option(
             if idx not in seen_text_idx:
                 seen_text_idx.add(idx)
                 texts.append(ins.text)
-            work.append((idx + 1, env))
+                text_events.append((idx, ins.text))
+            push(idx, idx + 1, env)
             continue
 
         if ins.kind == "assign":
@@ -336,7 +413,7 @@ def trace_choice_option(
                             new_env.pop(lhs, None)
                 else:
                     new_env.pop(lhs, None)
-            work.append((idx + 1, new_env))
+            push(idx, idx + 1, new_env)
             continue
 
         if ins.kind == "func":
@@ -351,13 +428,14 @@ def trace_choice_option(
                 if idx not in seen_koe_idx:
                     seen_koe_idx.add(idx)
                     koe_ids.append(kc)
+                    koe_events.append((idx, kc))
 
             # Control flow
             if ins.op_type == 0 and ins.op_mod == 1:
                 if ins.op_code == 0:  # goto
                     tgt_i = off_to_idx.get(ins.jump_targets[0])
                     if tgt_i is not None:
-                        work.append((tgt_i, env))
+                        push(idx, tgt_i, env)
                     continue
                 elif ins.op_code in (1, 2):  # goto_if (1), goto_unless (2)
                     cond_raw = ins.args_raw[:-4]
@@ -365,6 +443,266 @@ def trace_choice_option(
                     tgt_i = off_to_idx.get(ins.jump_targets[0])
                     if res is None:
                         # Unknown flag -> explore both
+                        push(idx, idx + 1, env)
+                        if tgt_i is not None:
+                            push(idx, tgt_i, env)
+                    else:
+                        take_jump = res if ins.op_code == 1 else (not res)
+                        if take_jump:
+                            if tgt_i is not None:
+                                push(idx, tgt_i, env)
+                        else:
+                            push(idx, idx + 1, env)
+                    continue
+                elif ins.op_code == 3:  # goto_on(expr) { t0, t1, ... }
+                    brace_pos = ins.args_raw.find(b"{")
+                    expr_raw = ins.args_raw[:brace_pos] if brace_pos != -1 else b""
+                    val = _eval_selector_expr(expr_raw, env)
+                    if val is not None and 0 <= val < len(ins.jump_targets):
+                        tgt_i = off_to_idx.get(ins.jump_targets[val])
+                        if tgt_i is not None:
+                            push(idx, tgt_i, env)
+                    else:
+                        for t in ins.jump_targets:
+                            tgt_i = off_to_idx.get(t)
+                            if tgt_i is not None:
+                                push(idx, tgt_i, env)
+                    continue
+                elif ins.op_code == 4:  # goto_case(expr) { (k) t, ... }
+                    brace_pos = ins.args_raw.find(b"{")
+                    expr_raw = ins.args_raw[:brace_pos] if brace_pos != -1 else b""
+                    val = _eval_selector_expr(expr_raw, env)
+                    case_map = _parse_goto_case_targets(ins.args_raw)
+                    if val is not None and case_map is not None:
+                        tgt_off = case_map.get(val, case_map.get(None))
+                        if tgt_off is not None:
+                            tgt_i = off_to_idx.get(tgt_off)
+                            if tgt_i is not None:
+                                push(idx, tgt_i, env)
+                        else:
+                            push(idx, idx + 1, env)
+                    else:
+                        for t in ins.jump_targets:
+                            tgt_i = off_to_idx.get(t)
+                            if tgt_i is not None:
+                                push(idx, tgt_i, env)
+                    continue
+                elif ins.op_code in (5, 6, 7, 8, 9, 16):  # gosub variants: continue after call too
+                    push(idx, idx + 1, env)
+                    continue
+                elif ins.op_code in (10, 11, 13, 17, 19):  # ret / jump / rtl
+                    reached_end = True
+                    continue
+
+            # If a nested select is hit, clear 'store' and continue
+            if ins.op_type == 0 and ins.op_mod == 2:
+                new_env = dict(env)
+                new_env.pop("store", None)
+                push(idx, idx + 1, new_env)
+                continue
+
+            # Functions like strcmp overwrite store
+            if ins.op_type == 1 and ins.op_mod == 10 and ins.op_code == 4:
+                new_env = dict(env)
+                new_env.pop("store", None)
+                push(idx, idx + 1, new_env)
+                continue
+
+        push(idx, idx + 1, env)
+
+    return {
+        "visited_indices": visited_indices,
+        "edges": edges,
+        "texts": texts,
+        "cgs": cgs,
+        "koe_ids": koe_ids,
+        "koe_events": koe_events,
+        "text_events": text_events,
+        "reached_end": reached_end,
+        "stopped_at": stopped_at,
+        "steps": steps,
+    }
+
+
+def compute_branch_rejoin_detailed(
+    instrs: List[rl_parser.Instruction],
+    off_to_idx: Dict[int, int],
+    select_idx: int,
+    argc: int,
+) -> Tuple[Optional[int], Set[int], List[Dict[str, Any]]]:
+    """Find final common post-divergence region & primary rejoin offset (handles mid-scene shared bridges & multi-exit rejoins)."""
+    full_traces = [
+        trace_choice_option(instrs, off_to_idx, select_idx, c)
+        for c in range(argc)
+    ]
+    common = set(full_traces[0]["visited_indices"])
+    for tr in full_traces[1:]:
+        common &= tr["visited_indices"]
+
+    all_visited = set().union(*(tr["visited_indices"] for tr in full_traces))
+    unique_indices = all_visited - common
+    if not unique_indices:
+        return None, set(), full_traces
+
+    # Build reverse CFG from union of all traced edges to find all nodes that can still reach any branch-specific node
+    rev_edges: Dict[int, Set[int]] = defaultdict(set)
+    for tr in full_traces:
+        for u, vs in tr["edges"].items():
+            for v in vs:
+                rev_edges[v].add(u)
+
+    can_reach_unique: Set[int] = set(unique_indices)
+    stack = list(unique_indices)
+    while stack:
+        cur = stack.pop()
+        for prev in rev_edges.get(cur, ()):
+            if prev not in can_reach_unique:
+                can_reach_unique.add(prev)
+                stack.append(prev)
+
+    # Nodes visited by ALL choices from which NO branch-specific node is ever reachable again
+    post_div_common = common - can_reach_unique
+    if not post_div_common:
+        return None, set(), full_traces
+
+    post_div_offs = {instrs[i].offset for i in post_div_common}
+
+    # BFS forward along Choice 0's CFG from select_idx + 1 to find the first entry into post_div_common
+    rejoin_off: Optional[int] = None
+    q: List[int] = [select_idx + 1]
+    seen_bfs: Set[int] = {select_idx + 1}
+    edges0 = full_traces[0]["edges"]
+    head = 0
+    while head < len(q):
+        cur = q[head]
+        head += 1
+        if cur in post_div_common:
+            rejoin_off = instrs[cur].offset
+            break
+        for nxt in sorted(edges0.get(cur, ())):
+            if nxt not in seen_bfs:
+                seen_bfs.add(nxt)
+                q.append(nxt)
+
+    if rejoin_off is not None:
+        bounded_traces = [
+            trace_choice_option(instrs, off_to_idx, select_idx, c, stop_offsets=post_div_offs)
+            for c in range(argc)
+        ]
+        return rejoin_off, post_div_offs, bounded_traces
+    return None, set(), full_traces
+
+
+def compute_branch_rejoin(
+    instrs: List[rl_parser.Instruction],
+    off_to_idx: Dict[int, int],
+    select_idx: int,
+    argc: int,
+) -> Tuple[Optional[int], List[Dict[str, Any]]]:
+    """Compatibility wrapper returning (rejoin_off, bounded_traces)."""
+    rejoin_off, _, bounded_traces = compute_branch_rejoin_detailed(instrs, off_to_idx, select_idx, argc)
+    return rejoin_off, bounded_traces
+
+
+def trace_from_start_with_fixed_select(
+    instrs: List[rl_parser.Instruction],
+    off_to_idx: Dict[int, int],
+    start_idx: int,
+    fixed_select_idx: int,
+    choice_val: int,
+    stop_offsets: Optional[Set[int]] = None,
+    max_steps: int = 20000,
+) -> Dict[str, Any]:
+    """Trace all reachable instructions from start_idx when fixed_select_idx returns choice_val."""
+    stop_offsets = stop_offsets or set()
+    visited: Set[Tuple[int, Tuple[Tuple[Any, int], ...]]] = set()
+    work: List[Tuple[int, Dict[Any, int]]] = [(start_idx, {})]
+    visited_indices: Set[int] = set()
+    texts: List[str] = []
+    cgs: List[str] = []
+    koe_ids: List[Tuple[int, int, int, int]] = []
+    seen_text_idx: Set[int] = set()
+    seen_cg_idx: Set[int] = set()
+    seen_koe_idx: Set[int] = set()
+    steps = 0
+
+    while work and steps < max_steps:
+        idx, env = work.pop()
+        if idx < 0 or idx >= len(instrs):
+            continue
+        ins = instrs[idx]
+        if ins.offset in stop_offsets:
+            continue
+        state_key = (idx, tuple(sorted((str(k), v) for k, v in env.items())))
+        if state_key in visited:
+            continue
+        visited.add(state_key)
+        visited_indices.add(idx)
+        steps += 1
+
+        if ins.kind == "halt":
+            continue
+        if ins.kind == "text":
+            if idx not in seen_text_idx:
+                seen_text_idx.add(idx)
+                texts.append(ins.text)
+            work.append((idx + 1, env))
+            continue
+        if ins.kind == "assign":
+            new_env = dict(env)
+            parsed = _parse_assign_simple(ins.raw)
+            if parsed is not None:
+                lhs, op, rhs = parsed
+                if op == 0x1E:
+                    if rhs is None:
+                        new_env.pop(lhs, None)
+                    elif rhs[0] == "const":
+                        new_env[lhs] = rhs[1]
+                    elif rhs[0] == "ref":
+                        if rhs[1] in env:
+                            new_env[lhs] = env[rhs[1]]
+                        else:
+                            new_env.pop(lhs, None)
+                else:
+                    new_env.pop(lhs, None)
+            work.append((idx + 1, new_env))
+            continue
+        if ins.kind == "func":
+            sc = extract_strcpy(ins)
+            if sc is not None and sc[0] in (1000, 1001, 1002, 1003, 1004) and sc[1].upper() != "NONE":
+                if idx not in seen_cg_idx:
+                    seen_cg_idx.add(idx)
+                    cgs.append(sc[1].upper())
+            kc = extract_koe_call(ins)
+            if kc is not None:
+                if idx not in seen_koe_idx:
+                    seen_koe_idx.add(idx)
+                    koe_ids.append(kc)
+            if idx == fixed_select_idx and ins.op_type == 0 and ins.op_mod == 2:
+                new_env = dict(env)
+                new_env["store"] = choice_val
+                work.append((idx + 1, new_env))
+                continue
+            if ins.op_type == 0 and ins.op_mod == 2:
+                new_env = dict(env)
+                new_env.pop("store", None)
+                work.append((idx + 1, new_env))
+                continue
+            if ins.op_type == 1 and ins.op_mod == 10 and ins.op_code == 4:
+                new_env = dict(env)
+                new_env.pop("store", None)
+                work.append((idx + 1, new_env))
+                continue
+            if ins.op_type == 0 and ins.op_mod == 1:
+                if ins.op_code == 0:
+                    tgt_i = off_to_idx.get(ins.jump_targets[0])
+                    if tgt_i is not None:
+                        work.append((tgt_i, env))
+                    continue
+                elif ins.op_code in (1, 2):
+                    res = _eval_simple_cond(ins.args_raw[:-4], env)
+                    tgt_i = off_to_idx.get(ins.jump_targets[0])
+                    if res is None:
                         work.append((idx + 1, env))
                         if tgt_i is not None:
                             work.append((tgt_i, env))
@@ -376,19 +714,10 @@ def trace_choice_option(
                         else:
                             work.append((idx + 1, env))
                     continue
-                elif ins.op_code == 3:  # goto_on(expr) { t0, t1, ... }
-                    # Extract '(expr)' before '{'
+                elif ins.op_code == 3:
                     brace_pos = ins.args_raw.find(b"{")
                     expr_raw = ins.args_raw[:brace_pos] if brace_pos != -1 else b""
-                    val: Optional[int] = None
-                    if expr_raw.startswith(b"(") and expr_raw.endswith(b")"):
-                        inner = expr_raw[1:-1]
-                        if inner == b"$\xc8":
-                            val = env.get("store")
-                        else:
-                            vr = _parse_var_ref(inner)
-                            if vr is not None:
-                                val = env.get(vr)
+                    val = _eval_selector_expr(expr_raw, env)
                     if val is not None and 0 <= val < len(ins.jump_targets):
                         tgt_i = off_to_idx.get(ins.jump_targets[val])
                         if tgt_i is not None:
@@ -399,34 +728,30 @@ def trace_choice_option(
                             if tgt_i is not None:
                                 work.append((tgt_i, env))
                     continue
-                elif ins.op_code == 4:  # goto_case
-                    # Explore matching or all
-                    for t in ins.jump_targets:
-                        tgt_i = off_to_idx.get(t)
-                        if tgt_i is not None:
-                            work.append((tgt_i, env))
+                elif ins.op_code == 4:
+                    brace_pos = ins.args_raw.find(b"{")
+                    expr_raw = ins.args_raw[:brace_pos] if brace_pos != -1 else b""
+                    val = _eval_selector_expr(expr_raw, env)
+                    case_map = _parse_goto_case_targets(ins.args_raw)
+                    if val is not None and case_map is not None:
+                        tgt_off = case_map.get(val, case_map.get(None))
+                        if tgt_off is not None:
+                            tgt_i = off_to_idx.get(tgt_off)
+                            if tgt_i is not None:
+                                work.append((tgt_i, env))
+                        else:
+                            work.append((idx + 1, env))
+                    else:
+                        for t in ins.jump_targets:
+                            tgt_i = off_to_idx.get(t)
+                            if tgt_i is not None:
+                                work.append((tgt_i, env))
                     continue
-                elif ins.op_code in (5, 6, 7, 8, 9, 16):  # gosub variants: continue after call too
+                elif ins.op_code in (5, 6, 7, 8, 9, 16):
                     work.append((idx + 1, env))
                     continue
-                elif ins.op_code in (10, 11, 13, 17, 19):  # ret / jump / rtl
-                    reached_end = True
+                elif ins.op_code in (10, 11, 13, 17, 19):
                     continue
-
-            # If a nested select is hit, clear 'store' and continue
-            if ins.op_type == 0 and ins.op_mod == 2:
-                new_env = dict(env)
-                new_env.pop("store", None)
-                work.append((idx + 1, new_env))
-                continue
-
-            # Functions like strcmp overwrite store
-            if ins.op_type == 1 and ins.op_mod == 10 and ins.op_code == 4:
-                new_env = dict(env)
-                new_env.pop("store", None)
-                work.append((idx + 1, new_env))
-                continue
-
         work.append((idx + 1, env))
 
     return {
@@ -434,60 +759,207 @@ def trace_choice_option(
         "texts": texts,
         "cgs": cgs,
         "koe_ids": koe_ids,
-        "reached_end": reached_end,
-        "stopped_at": stopped_at,
         "steps": steps,
     }
 
 
-def compute_branch_rejoin(
+def enumerate_branch_paths(
     instrs: List[rl_parser.Instruction],
     off_to_idx: Dict[int, int],
     select_idx: int,
-    argc: int,
-) -> Tuple[Optional[int], List[Dict[str, Any]]]:
-    """Find first common post-divergence instruction reached by all options, then trace each branch up to it."""
-    full_traces = [
-        trace_choice_option(instrs, off_to_idx, select_idx, c)
-        for c in range(argc)
-    ]
-    # Find earliest instruction offset (strictly after select) visited by ALL options that isn't inside the dispatch glue
-    # Wait: dispatch glue immediately after select (e.g. var = store, if var == 0 ...) is visited by all options!
-    # Look for a common instruction AFTER the branches actually diverge (i.e. after any branch has visited a unique instruction).
-    common = set(full_traces[0]["visited_indices"])
-    for tr in full_traces[1:]:
-        common &= tr["visited_indices"]
+    choice_val: int,
+    stop_offsets: Set[int],
+    max_paths: int = 64,
+    max_steps_per_path: int = 6000,
+) -> List[Dict[str, Any]]:
+    """Enumerate concrete execution paths for choice_val from select_idx+1 until hitting stop_offsets or end."""
+    results: List[Dict[str, Any]] = []
 
-    # Find first index where options disagree (first instruction not in common)
-    all_visited = set().union(*(tr["visited_indices"] for tr in full_traces))
-    unique_indices = sorted(i for i in (all_visited - common) if i > select_idx)
-    if not unique_indices:
-        return None, full_traces
+    def run_path(
+        start_i: int,
+        env: Dict[Any, int],
+        visited_on_path: Set[int],
+        events: List[Tuple[str, int, Any]],
+        steps: int,
+    ) -> None:
+        if len(results) >= max_paths:
+            return
+        idx = start_i
+        cur_env = dict(env)
+        cur_visited = set(visited_on_path)
+        cur_events = list(events)
 
-    first_diverge = unique_indices[0]
-    # Earliest common instruction strictly AFTER the LAST unique index? No, branches may rejoin before a later unique branch
-    # Wait: if option 1 = canon + 2005, and option 0 = canon, and option 2 = 2005:
-    # Canon is visited by {0, 1}, 2005 is visited by {1, 2}, and REJOIN is visited by {0, 1, 2}!
-    # So the earliest instruction in `common` whose index is > first_diverge AND after at least one text/koe/cg in each option
-    # is the exact rejoin point!
-    post_div_common = sorted(i for i in common if i > first_diverge)
-    rejoin_off: Optional[int] = None
-    for cand in post_div_common:
-        # Exclude dispatch instructions that appear right after select (within ~15 instructions of select)
-        # Better: verify cand is not before any branch's first unique instruction
-        if cand > first_diverge:
-            # Also check cand is after the last unique instruction? Not necessarily if there's another choice later!
-            # Check that tracing up to cand still visits unique instructions in every branch
-            rejoin_off = instrs[cand].offset
-            break
+        while steps < max_steps_per_path:
+            if idx < 0 or idx >= len(instrs):
+                results.append({"events": cur_events, "stop_offset": None})
+                return
+            ins = instrs[idx]
+            if ins.offset in stop_offsets:
+                results.append({"events": cur_events, "stop_offset": ins.offset})
+                return
+            if idx in cur_visited:
+                # Loop back-edge on same path -> terminate path cleanly
+                results.append({"events": cur_events, "stop_offset": None})
+                return
+            cur_visited.add(idx)
+            steps += 1
 
-    if rejoin_off is not None:
-        bounded_traces = [
-            trace_choice_option(instrs, off_to_idx, select_idx, c, stop_offsets={rejoin_off})
-            for c in range(argc)
-        ]
-        return rejoin_off, bounded_traces
-    return None, full_traces
+            if ins.kind == "halt":
+                results.append({"events": cur_events, "stop_offset": None})
+                return
+            if ins.kind == "text":
+                cur_events.append(("text", idx, ins.text))
+                idx += 1
+                continue
+            if ins.kind == "assign":
+                parsed = _parse_assign_simple(ins.raw)
+                if parsed is not None:
+                    lhs, op, rhs = parsed
+                    if op == 0x1E:
+                        if rhs is None:
+                            cur_env.pop(lhs, None)
+                        elif rhs[0] == "const":
+                            cur_env[lhs] = rhs[1]
+                        elif rhs[0] == "ref":
+                            if rhs[1] in cur_env:
+                                cur_env[lhs] = cur_env[rhs[1]]
+                            else:
+                                cur_env.pop(lhs, None)
+                    else:
+                        cur_env.pop(lhs, None)
+                idx += 1
+                continue
+            if ins.kind == "func":
+                sc = extract_strcpy(ins)
+                if sc is not None and sc[0] in (1000, 1001, 1002, 1003, 1004) and sc[1].upper() != "NONE":
+                    cur_events.append(("cg", idx, sc[1].upper()))
+                kc = extract_koe_call(ins)
+                if kc is not None:
+                    cur_events.append(("koe", idx, kc))
+                if ins.op_type == 0 and ins.op_mod == 2:
+                    cur_env.pop("store", None)
+                    idx += 1
+                    continue
+                if ins.op_type == 1 and ins.op_mod == 10 and ins.op_code == 4:
+                    cur_env.pop("store", None)
+                    idx += 1
+                    continue
+                if ins.op_type == 0 and ins.op_mod == 1:
+                    if ins.op_code == 0:
+                        tgt_i = off_to_idx.get(ins.jump_targets[0])
+                        if tgt_i is None:
+                            results.append({"events": cur_events, "stop_offset": None})
+                            return
+                        idx = tgt_i
+                        continue
+                    elif ins.op_code in (1, 2):
+                        res = _eval_simple_cond(ins.args_raw[:-4], cur_env)
+                        tgt_i = off_to_idx.get(ins.jump_targets[0])
+                        if res is None:
+                            run_path(idx + 1, cur_env, cur_visited, cur_events, steps)
+                            if tgt_i is not None:
+                                run_path(tgt_i, cur_env, cur_visited, cur_events, steps)
+                            return
+                        take_jump = res if ins.op_code == 1 else (not res)
+                        if take_jump:
+                            if tgt_i is None:
+                                results.append({"events": cur_events, "stop_offset": None})
+                                return
+                            idx = tgt_i
+                        else:
+                            idx += 1
+                        continue
+                    elif ins.op_code == 3:
+                        brace_pos = ins.args_raw.find(b"{")
+                        expr_raw = ins.args_raw[:brace_pos] if brace_pos != -1 else b""
+                        val = _eval_selector_expr(expr_raw, cur_env)
+                        if val is not None and 0 <= val < len(ins.jump_targets):
+                            tgt_i = off_to_idx.get(ins.jump_targets[val])
+                            if tgt_i is None:
+                                results.append({"events": cur_events, "stop_offset": None})
+                                return
+                            idx = tgt_i
+                            continue
+                        for t in ins.jump_targets:
+                            tgt_i = off_to_idx.get(t)
+                            if tgt_i is not None:
+                                run_path(tgt_i, cur_env, cur_visited, cur_events, steps)
+                        return
+                    elif ins.op_code == 4:
+                        brace_pos = ins.args_raw.find(b"{")
+                        expr_raw = ins.args_raw[:brace_pos] if brace_pos != -1 else b""
+                        val = _eval_selector_expr(expr_raw, cur_env)
+                        case_map = _parse_goto_case_targets(ins.args_raw)
+                        if val is not None and case_map is not None:
+                            tgt_off = case_map.get(val, case_map.get(None))
+                            if tgt_off is not None:
+                                tgt_i = off_to_idx.get(tgt_off)
+                                if tgt_i is None:
+                                    results.append({"events": cur_events, "stop_offset": None})
+                                    return
+                                idx = tgt_i
+                            else:
+                                idx += 1
+                            continue
+                        for t in ins.jump_targets:
+                            tgt_i = off_to_idx.get(t)
+                            if tgt_i is not None:
+                                run_path(tgt_i, cur_env, cur_visited, cur_events, steps)
+                        return
+                    elif ins.op_code in (5, 6, 7, 8, 9, 16):
+                        idx += 1
+                        continue
+                    elif ins.op_code in (10, 11, 13, 17, 19):
+                        results.append({"events": cur_events, "stop_offset": None})
+                        return
+            idx += 1
+
+        results.append({"events": cur_events, "stop_offset": None})
+
+    run_path(select_idx + 1, {"store": choice_val}, set(), [], 0)
+    return results
+
+
+def _flatten_voice_map(voice_map: Optional[Dict[str, Any]]) -> Tuple[Dict[int, int], Dict[int, int]]:
+    """Return (old_to_new, new_to_old) integer dicts from voice_id_map.json."""
+    old_to_new: Dict[int, int] = {}
+    if voice_map is None:
+        return old_to_new, {}
+
+    def collect(obj: Any) -> None:
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                if str(k).isdigit() and isinstance(v, int):
+                    old_to_new[int(k)] = v
+                elif isinstance(v, dict) and "new_koe_id" in v and "old_koe_id" in v:
+                    old_to_new[int(v["old_koe_id"])] = int(v["new_koe_id"])
+                elif isinstance(v, (dict, list)):
+                    collect(v)
+        elif isinstance(obj, list):
+            for item in obj:
+                collect(item)
+
+    collect(voice_map)
+    new_to_old = {v: k for k, v in old_to_new.items()}
+    return old_to_new, new_to_old
+
+
+def _strip_context_text(line: str) -> str:
+    """Extract normalized dialogue/narration body from alignment context strings."""
+    s = line.strip()
+    m = re.match(r"^[A-Za-z0-9_ ?]+:\s*(.+)$", s)
+    if m:
+        s = m.group(1).strip()
+    s = s.strip('"').strip()
+    return normalize_text(s)
+
+
+def _strip_script_text_body(raw_text: str) -> str:
+    """Strip Steam speaker header 【\"Name\"】 and outer quotes from script text instruction."""
+    s = raw_text.strip()
+    s = re.sub(r"^【[^】]*】", "", s).strip()
+    s = s.strip('"').replace('\\"', '"').strip('"').strip()
+    return normalize_text(s)
 
 
 # ---------------------------------------------------------------------------
@@ -496,7 +968,7 @@ def compute_branch_rejoin(
 
 def verify_seen_archive(rep: Report) -> Tuple[Optional[bytes], Optional[Dict[int, Tuple[int, int]]], bytes, Dict[int, Tuple[int, int]]]:
     print("\n=== 1. Seen.txt Archive Integrity ===")
-    steam_seen_path = os.path.join(STEAM_DIR, "Seen.txt")
+    steam_seen_path = str(paths.vanilla_steam_file("Seen.txt"))
     stage_seen_path = os.path.join(STAGE_DIR, "Seen.txt")
 
     with open(steam_seen_path, "rb") as f:
@@ -547,8 +1019,9 @@ def verify_seen_archive(rep: Report) -> Tuple[Optional[bytes], Optional[Dict[int
     if bounds_errs == 0 and overlap_errs == 0:
         rep.ok(f"All {len(ranges)} archive ranges valid, >= 0x13880, non-overlapping, within {len(stage_data)} bytes")
 
-    # Decompress every single scenario & check 176 unmodified scenarios match Steam
+    # Decompress & parse every single scenario to exact EOF & check unmodified scenarios match vanilla Steam
     decomp_errs = 0
+    eof_errs = 0
     unmod_diffs = 0
     vanilla_1950_hits = []
     pat_1950 = b"$\x05[$\xff\x9e\x07\x00\x00]"
@@ -562,6 +1035,16 @@ def verify_seen_archive(rep: Report) -> Tuple[Optional[bytes], Optional[Dict[int
             if decomp_errs <= 10:
                 rep.fail(f"SEEN{sid:04d} decompression/header error: {e}")
             continue
+        try:
+            s_parsed = rl_parser.parse_bytecode(bc)
+            if not s_parsed or s_parsed[-1].end_offset != len(bc):
+                eof_errs += 1
+                if eof_errs <= 10:
+                    rep.fail(f"SEEN{sid:04d} bytecode did not parse to exact EOF")
+        except Exception as e:
+            eof_errs += 1
+            if eof_errs <= 10:
+                rep.fail(f"SEEN{sid:04d} bytecode parse error: {e}")
         if sid in steam_idx:
             s_off, s_len = steam_idx[sid]
             s_hdr, s_bc = rl_parser.parse_seen_blob(steam_data[s_off : s_off + s_len], strict_lzss_eof=False)
@@ -572,8 +1055,10 @@ def verify_seen_archive(rep: Report) -> Tuple[Optional[bytes], Optional[Dict[int
                     unmod_diffs += 1
                     if unmod_diffs <= 5:
                         rep.fail(f"Unmodified scenario SEEN{sid:04d} differs from Steam!")
-    if decomp_errs == 0:
-        rep.ok(f"All {len(stage_ids)} scenarios decompress cleanly with valid v10002 headers")
+    if decomp_errs == 0 and eof_errs == 0:
+        rep.ok(f"All {len(stage_ids)} scenarios decompress cleanly with valid v10002 headers and parse to exact EOF")
+    elif decomp_errs == 0:
+        rep.fail(f"{eof_errs} scenarios failed exact-EOF bytecode parse")
     unmod_expected = len(steam_ids) - len(TARGET_SCENES) - (1 if os.path.exists(os.path.join(STAGE_DIR, "dat", "mode.cgm")) else 0)
     if unmod_diffs == 0:
         rep.ok(f"All {unmod_expected} unmodified Steam scenarios match vanilla Steam byte-for-byte")
@@ -597,6 +1082,7 @@ def verify_modified_scripts(
     steam_idx: Dict[int, Tuple[int, int]],
     scene_map: Optional[Dict[str, Any]],
     voice_map: Optional[Dict[str, Any]],
+    v2_alignment: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Set[str], Set[str], Set[str], Set[str], Dict[int, List[Tuple[int, int, int, int]]]]:
     print("\n=== 2 & 3. Modified Script Bytecode, Header, rlBabel, Canon & Branch Checks ===")
 
@@ -858,7 +1344,9 @@ def verify_modified_scripts(
 
             for sel_idx, sel_ins in hybrid_selects:
                 print(f"    Hybrid Select @ {sel_ins.offset:#x} ({sel_ins.argc} options): {sel_ins.select_choices}")
-                rejoin_off, branch_traces = compute_branch_rejoin(instrs, off_to_idx, sel_idx, sel_ins.argc)
+                rejoin_off, post_div_offs, branch_traces = compute_branch_rejoin_detailed(
+                    instrs, off_to_idx, sel_idx, sel_ins.argc
+                )
                 print(f"      Rejoin offset: {hex(rejoin_off) if rejoin_off is not None else 'END/NONE'}")
                 if rejoin_off is None:
                     rep.fail(f"{sname} hybrid select@{sel_ins.offset:#x}: no common rejoin point found!")
@@ -873,7 +1361,7 @@ def verify_modified_scripts(
                         f"      Opt {opt_i} ({sel_ins.select_choices[opt_i]!r}): "
                         f"steam_txt={len(b_steam_texts)}, new_txt={len(b_new_texts)}, "
                         f"steam_koe={len(b_steam_koe)} (tomoya={len(b_tomoya_koe)}), "
-                        f"new_koe={len(b_new_koe)}, 2005_cgs={b_cgs}, stopped={len(tr['stopped_at'])}"
+                        f"new_koe={len(b_new_koe)}, 2005_cgs={b_cgs}, stopped={[hex(x) for x in sorted(tr['stopped_at'])]}"
                     )
                     if opt_i == 0:
                         primary_visited_all |= tr["visited_indices"]
@@ -889,7 +1377,7 @@ def verify_modified_scripts(
                         else:
                             any_primary_has_canon = True
                     elif opt_i == 1:
-                        # Memorial Canon + 2005 Extra: must reach BOTH canon (incl. Tomoya) AND 2005 content
+                        # Combined: must reach BOTH Memorial/bridge (incl. Tomoya) AND 2005 content
                         if not (b_steam_texts and b_tomoya_koe):
                             rep.fail(f"{sname} hybrid select@{sel_ins.offset:#x} Opt 1 missing Memorial canon/Tomoya voices!")
                         if b_cgs:
@@ -914,43 +1402,438 @@ def verify_modified_scripts(
                     if new_remapped_koe_ids and not any_other_has_2005_koe:
                         rep.fail(f"{sname} hybrid select@{sel_ins.offset:#x}: non-primary options do not reach remapped 2005 voices!")
 
-            # Verify every in-scene 2005 select is NOT reachable from Opt 0 (Primary Canon) and has valid rejoin
+                # ---------------------------------------------------------------
+                # v2 Alignment Verification: Deduplication, Bridges & Tomoya Voice
+                # ---------------------------------------------------------------
+                align = (
+                    v2_alignment.get("scripts", {}).get(sname)
+                    if isinstance(v2_alignment, dict)
+                    else None
+                )
+                if align is not None and rejoin_off is not None:
+                    old_to_new, new_to_old = _flatten_voice_map(voice_map)
+                    ep0_idx = off_to_idx.get(hdr.entrypoints[0], 0)
+
+                    # 1. Choice count / non-redundancy
+                    rec_choices = align.get("recommended_choices", [])
+                    if rec_choices and sel_ins.argc != len(rec_choices):
+                        rep.fail(
+                            f"{sname} v2: expected {len(rec_choices)} choice(s) per v2_alignment.json "
+                            f"({rec_choices}), found {sel_ins.argc} ({sel_ins.select_choices})"
+                        )
+                    else:
+                        rep.ok(f"{sname} v2: non-redundant choice count matches alignment ({sel_ins.argc} options)")
+
+                    # 2. Choice 0 full-scenario 100% vanilla Steam preservation (apples-to-apples from entrypoint[0])
+                    s_off_to_idx = {ins.offset: i for i, ins in enumerate(s_instrs)}
+                    s_ep0_idx = s_off_to_idx.get(s_hdr.entrypoints[0], 0)
+                    s_tr_full = trace_from_start_with_fixed_select(s_instrs, s_off_to_idx, s_ep0_idx, -1, 0)
+                    s_reach_texts = Counter(normalize_text(t) for t in s_tr_full["texts"])
+                    s_reach_koes = Counter(k[0] for k in s_tr_full["koe_ids"])
+                    s_reach_tomoya = Counter(k[0] for k in s_tr_full["koe_ids"] if k[3] == 5)
+
+                    tr0_full = trace_from_start_with_fixed_select(instrs, off_to_idx, ep0_idx, sel_idx, 0)
+                    tr0_texts = Counter(normalize_text(t) for t in tr0_full["texts"])
+                    tr0_koes = Counter(k[0] for k in tr0_full["koe_ids"])
+                    tr0_tomoya = Counter(k[0] for k in tr0_full["koe_ids"] if k[3] == 5)
+                    tr0_miss_txt = s_reach_texts - tr0_texts
+                    tr0_miss_koe = s_reach_koes - tr0_koes
+                    tr0_miss_tom = s_reach_tomoya - tr0_tomoya
+                    tr0_leaked_cg = sorted(set(tr0_full["cgs"]) & EXPECTED_2005_CGS)
+                    tr0_leaked_koe = sorted({k[0] for k in tr0_full["koe_ids"] if k[0] not in steam_koe_id_set})
+                    if tr0_miss_txt or tr0_miss_koe or tr0_miss_tom or tr0_leaked_cg or tr0_leaked_koe:
+                        rep.fail(
+                            f"{sname} v2 Choice 0 full-canon check failed! "
+                            f"miss_txt={sum(tr0_miss_txt.values())}, miss_koe={sum(tr0_miss_koe.values())}, "
+                            f"miss_tomoya={sum(tr0_miss_tom.values())}, leaked_cgs={tr0_leaked_cg}, "
+                            f"leaked_koe={len(tr0_leaked_koe)}"
+                        )
+                    else:
+                        rep.ok(
+                            f"{sname} v2: Choice 0 preserves 100% vanilla Steam canon "
+                            f"({sum(s_reach_texts.values())} lines, {sum(s_reach_koes.values())} koes, {sum(s_reach_tomoya.values())} Tomoya)"
+                        )
+
+                    # 3. Shared lead-in & shared ending Tomoya/heroine voice preservation
+                    s_div = int(align["steam_diverge_offset"])
+                    s_rej = int(align["steam_rejoin_offset"])
+                    van_leadin_koes = [
+                        kc for ins in s_instrs if ins.offset < s_div
+                        for kc in [extract_koe_call(ins)] if kc is not None
+                    ]
+                    van_interior_koes = [
+                        kc for ins in s_instrs if s_div <= ins.offset < s_rej
+                        for kc in [extract_koe_call(ins)] if kc is not None
+                    ]
+                    van_ending_koes = [
+                        kc for ins in s_instrs if ins.offset >= s_rej
+                        for kc in [extract_koe_call(ins)] if kc is not None
+                    ]
+                    van_leadin_cnt = Counter(k[0] for k in van_leadin_koes)
+                    van_interior_cnt = Counter(k[0] for k in van_interior_koes)
+                    van_ending_cnt = Counter(k[0] for k in van_ending_koes)
+                    van_leadin_tom = Counter(k[0] for k in van_leadin_koes if k[3] == 5)
+                    van_ending_tom = Counter(k[0] for k in van_ending_koes if k[3] == 5)
+
+                    # Pre-select staged koes (instructions strictly before sel_ins.offset)
+                    pre_sel_koes = [
+                        kc for ins in instrs if ins.offset < sel_ins.offset
+                        for kc in [extract_koe_call(ins)] if kc is not None
+                    ]
+                    pre_sel_cnt = Counter(k[0] for k in pre_sel_koes)
+                    pre_sel_tom = Counter(k[0] for k in pre_sel_koes if k[3] == 5)
+                    miss_leadin_koe = van_leadin_cnt - pre_sel_cnt
+                    miss_leadin_tom = van_leadin_tom - pre_sel_tom
+
+                    post_rej_starts = sorted(branch_traces[0]["stopped_at"]) or [rejoin_off]
+                    post_rej_cnt: Counter = Counter()
+                    post_rej_tom: Counter = Counter()
+                    seen_post_idx: Set[int] = set()
+                    for st_off in post_rej_starts:
+                        if st_off in off_to_idx:
+                            pr_tr = trace_from_start_with_fixed_select(instrs, off_to_idx, off_to_idx[st_off], -1, 0)
+                            for v_i in pr_tr["visited_indices"]:
+                                if v_i not in seen_post_idx:
+                                    seen_post_idx.add(v_i)
+                                    kc_p = extract_koe_call(instrs[v_i])
+                                    if kc_p is not None:
+                                        post_rej_cnt[kc_p[0]] += 1
+                                        if kc_p[3] == 5:
+                                            post_rej_tom[kc_p[0]] += 1
+                    miss_ending_koe = van_ending_cnt - post_rej_cnt
+                    miss_ending_tom = van_ending_tom - post_rej_tom
+
+                    if miss_leadin_koe or miss_leadin_tom:
+                        rep.fail(
+                            f"{sname} v2: shared lead-in missing Steam voices before choice! "
+                            f"miss_koe={list(miss_leadin_koe.items())[:5]}, miss_tom={list(miss_leadin_tom.items())[:5]}"
+                        )
+                    else:
+                        rep.ok(
+                            f"{sname} v2: shared lead-in plays before choice "
+                            f"({len(van_leadin_koes)} Steam koes, {sum(van_leadin_tom.values())} Tomoya)"
+                        )
+
+                    if miss_ending_koe or miss_ending_tom:
+                        rep.fail(
+                            f"{sname} v2: shared ending missing Steam voices after rejoin{[hex(x) for x in post_rej_starts]}! "
+                            f"miss_koe={list(miss_ending_koe.items())[:5]}, miss_tom={list(miss_ending_tom.items())[:5]}"
+                        )
+                    else:
+                        rep.ok(
+                            f"{sname} v2: shared ending plays after rejoin{[hex(x) for x in post_rej_starts]} "
+                            f"({len(van_ending_koes)} Steam koes, {sum(van_ending_tom.values())} Tomoya)"
+                        )
+
+                    # 4. Path-sensitive deduplication check for Choice 1 (Combined) and Choice 2 (if present)
+                    tail_koe_cache: Dict[int, Counter] = {}
+                    for stop_o in post_div_offs:
+                        if stop_o in off_to_idx:
+                            t_tr = trace_from_start_with_fixed_select(instrs, off_to_idx, off_to_idx[stop_o], -1, 0)
+                            tail_koe_cache[stop_o] = Counter(k[0] for k in t_tr["koe_ids"])
+
+                    old_pre_bodies = {
+                        _strip_context_text(x) for x in align.get("old_pre_context", [])
+                        if len(_strip_context_text(x)) >= 8
+                    }
+                    old_post_bodies = {
+                        _strip_context_text(x) for x in align.get("old_post_context", [])
+                        if len(_strip_context_text(x)) >= 8
+                    }
+
+                    paths_opt1 = enumerate_branch_paths(instrs, off_to_idx, sel_idx, 1, post_div_offs)
+                    dedup_errs: List[str] = []
+                    check_opts = [(1, paths_opt1)]
+                    if sel_ins.argc > 2:
+                        check_opts.append((2, enumerate_branch_paths(instrs, off_to_idx, sel_idx, 2, post_div_offs)))
+
+                    for opt_num, opt_paths in check_opts:
+                        if not opt_paths:
+                            dedup_errs.append(f"Opt {opt_num}: 0 paths enumerated")
+                        for p_i, pdata in enumerate(opt_paths):
+                            evs = pdata["events"]
+                            stop_o = pdata["stop_offset"]
+                            koe_evs = [(idx_e, kc) for kind, idx_e, kc in evs if kind == "koe"]
+                            canon_cnt = Counter(new_to_old.get(kc[0], kc[0]) for _, kc in koe_evs)
+
+                            # (a) Lead-in duplication
+                            lead_dups = sorted(
+                                cid for cid in canon_cnt
+                                if van_leadin_cnt[cid] > 0 and van_interior_cnt[cid] == 0
+                            )
+                            if lead_dups:
+                                dedup_errs.append(f"Opt {opt_num} path#{p_i}: replayed shared lead-in koe_ids={lead_dups[:5]}")
+
+                            # (b) Ending duplication (path-sensitive using actual stop_o!)
+                            if stop_o is not None and stop_o in tail_koe_cache:
+                                tail_cnt = tail_koe_cache[stop_o]
+                                end_dups = sorted(
+                                    cid for cid in canon_cnt
+                                    if tail_cnt[cid] > 0 and van_interior_cnt[cid] == 0
+                                )
+                                if end_dups:
+                                    dedup_errs.append(
+                                        f"Opt {opt_num} path#{p_i} (stop={stop_o:#x}): replayed shared ending koe_ids={end_dups[:5]}"
+                                    )
+
+                            # (c) Intra-branch shared koe duplication
+                            if opt_num == 1:
+                                intra_dups = sorted(
+                                    (cid, cnt) for cid, cnt in canon_cnt.items()
+                                    if cid in steam_koe_id_set and cnt > max(1, van_interior_cnt[cid])
+                                )
+                                if intra_dups:
+                                    dedup_errs.append(f"Opt 1 path#{p_i}: duplicated shared koe_ids={intra_dups[:5]}")
+
+                            # (d) Unvoiced replay of 2005 pre/post context texts
+                            non_steam_bodies = {
+                                _strip_script_text_body(txt)
+                                for kind, _, txt in evs
+                                if kind == "text" and normalize_text(txt) not in steam_texts
+                            }
+                            pre_txt_dups = sorted(non_steam_bodies & old_pre_bodies)
+                            if pre_txt_dups:
+                                dedup_errs.append(f"Opt {opt_num} path#{p_i}: replayed 2005 lead-in text={pre_txt_dups[:3]}")
+                            if stop_o == rejoin_off:
+                                post_txt_dups = sorted(non_steam_bodies & old_post_bodies)
+                                if post_txt_dups:
+                                    dedup_errs.append(f"Opt {opt_num} path#{p_i}: replayed 2005 ending text={post_txt_dups[:3]}")
+
+                    if dedup_errs:
+                        for de in dedup_errs[:8]:
+                            rep.fail(f"{sname} v2 dedup: {de}")
+                    else:
+                        rep.ok(
+                            f"{sname} v2: ZERO duplicated shared koe_ids or unvoiced lead-in/ending replays "
+                            f"across {sum(len(ps) for _, ps in check_opts)} concrete path(s)"
+                        )
+
+                    # 5. Mid-scene bridge verification (e.g., SEEN0814 chronological HCG11 -> Steam bridge -> HCG10)
+                    v2005_off, v2005_len = v2005_idx[sid]
+                    _, v2005_bc = rl_parser.parse_seen_blob(
+                        v2005_data[v2005_off : v2005_off + v2005_len], strict_lzss_eof=False, strict_header=False
+                    )
+                    v2005_instrs = rl_parser.parse_bytecode(v2005_bc)
+
+                    bridges = align.get("mid_scene_bridges", [])
+                    for br in bridges:
+                        br_id = br.get("id", "bridge")
+                        br_steam_koes = [int(x) for x in br.get("steam_koe_ids", [])]
+                        br_old_koes = {int(x) for x in br.get("old_koe_ids", [])}
+                        br_old_remapped = {old_to_new[k] for k in br_old_koes if k in old_to_new}
+                        opt1_koe_set = {k[0] for k in branch_traces[1]["koe_ids"]}
+                        miss_br_koes = [k for k in br_steam_koes if k not in opt1_koe_set]
+                        leaked_br_old = sorted(br_old_remapped & opt1_koe_set)
+
+                        if miss_br_koes or leaked_br_old:
+                            rep.fail(
+                                f"{sname} v2 bridge '{br_id}': missing Steam bridge koes={miss_br_koes[:5]}, "
+                                f"leaked remapped 2005 bridge koes={leaked_br_old[:5]}"
+                            )
+                        else:
+                            br_tom_cnt = sum(1 for k in br_steam_koes if steam_tomoya[k] > 0)
+                            rep.ok(
+                                f"{sname} v2 bridge '{br_id}': all {len(br_steam_koes)} Steam voiced bridge koes "
+                                f"(incl. {br_tom_cnt} Tomoya) played in Choice 1, 0 remapped 2005 bridge koes"
+                            )
+
+                        # Chronological order check: pre-bridge 2005 CGs < bridge Steam koes < post-bridge 2005 CGs
+                        o_div = int(align["old_diverge_offset"])
+                        o_rej = int(align["old_rejoin_offset"])
+                        br_o_s = int(br["old_start_offset"])
+                        br_o_e = int(br["old_end_offset"])
+                        pre_cgs = {
+                            extract_strcpy(ins)[1].upper()
+                            for ins in v2005_instrs
+                            if o_div <= ins.offset < br_o_s
+                            and extract_strcpy(ins) is not None
+                            and extract_strcpy(ins)[0] == 1000
+                            and extract_strcpy(ins)[1].upper() in EXPECTED_2005_CGS
+                        }
+                        post_cgs = {
+                            extract_strcpy(ins)[1].upper()
+                            for ins in v2005_instrs
+                            if br_o_e <= ins.offset < o_rej
+                            and extract_strcpy(ins) is not None
+                            and extract_strcpy(ins)[0] == 1000
+                            and extract_strcpy(ins)[1].upper() in EXPECTED_2005_CGS
+                        }
+                        br_steam_set = set(br_steam_koes)
+                        order_errs = []
+                        for p_i, pdata in enumerate(paths_opt1):
+                            evs = pdata["events"]
+                            pre_pos = [ei for ei, (kd, _, val) in enumerate(evs) if kd == "cg" and val in pre_cgs]
+                            br_pos = [ei for ei, (kd, _, val) in enumerate(evs) if kd == "koe" and val[0] in br_steam_set]
+                            post_pos = [ei for ei, (kd, _, val) in enumerate(evs) if kd == "cg" and val in post_cgs]
+                            if pre_cgs and not pre_pos:
+                                order_errs.append(f"path#{p_i}: missing pre-bridge CGs {sorted(pre_cgs)}")
+                            if not br_pos:
+                                order_errs.append(f"path#{p_i}: missing bridge koes")
+                            if post_cgs and not post_pos:
+                                order_errs.append(f"path#{p_i}: missing post-bridge CGs {sorted(post_cgs)}")
+                            if pre_pos and br_pos and max(pre_pos) >= min(br_pos):
+                                order_errs.append(f"path#{p_i}: pre-bridge CG after bridge start ({max(pre_pos)} >= {min(br_pos)})")
+                            if br_pos and post_pos and max(br_pos) >= min(post_pos):
+                                order_errs.append(f"path#{p_i}: bridge end after post-bridge CG ({max(br_pos)} >= {min(post_pos)})")
+                        if order_errs:
+                            rep.fail(f"{sname} v2 bridge '{br_id}' chronological order failed: {order_errs[:4]}")
+                        else:
+                            rep.ok(
+                                f"{sname} v2 bridge '{br_id}': chronological order verified "
+                                f"({sorted(pre_cgs)} -> voiced Steam bridge -> {sorted(post_cgs)})"
+                            )
+
+                        # Verify 2005 unvoiced bridge Tomoya lines were replaced, not replayed
+                        br_old_tom_texts = {
+                            _strip_context_text(m["old_text"])
+                            for m in align.get("matched_tomoya_lines", [])
+                            if br_o_s <= int(m["old_offset"]) < br_o_e and len(_strip_context_text(m["old_text"])) >= 6
+                        }
+                        opt1_non_steam_bodies = {
+                            _strip_script_text_body(t) for t in branch_traces[1]["texts"]
+                            if normalize_text(t) not in steam_texts
+                        }
+                        leaked_br_txts = sorted(br_old_tom_texts & opt1_non_steam_bodies)
+                        if leaked_br_txts:
+                            rep.fail(f"{sname} v2 bridge '{br_id}': unvoiced 2005 bridge texts leaked into Choice 1: {leaked_br_txts[:3]}")
+                        else:
+                            rep.ok(f"{sname} v2 bridge '{br_id}': ZERO unvoiced 2005 bridge Tomoya texts leaked into Choice 1")
+
+                    # 6. Matched Tomoya lines voiced across all branches
+                    matched_tom = align.get("matched_tomoya_lines", [])
+                    if matched_tom:
+                        tr1_full = trace_from_start_with_fixed_select(instrs, off_to_idx, ep0_idx, sel_idx, 1)
+                        tr1_tom_set = {k[0] for k in tr1_full["koe_ids"] if k[3] == 5}
+                        tr0_tom_set = {k[0] for k in tr0_full["koe_ids"] if k[3] == 5}
+                        opt1_br_tom_set = {k[0] for k in branch_traces[1]["koe_ids"] if k[3] == 5}
+                        tr2_tom_set: Optional[Set[int]] = None
+                        opt2_br_tom_set: Optional[Set[int]] = None
+                        if sel_ins.argc > 2:
+                            tr2_full = trace_from_start_with_fixed_select(instrs, off_to_idx, ep0_idx, sel_idx, 2)
+                            tr2_tom_set = {k[0] for k in tr2_full["koe_ids"] if k[3] == 5}
+                            opt2_br_tom_set = {k[0] for k in branch_traces[2]["koe_ids"] if k[3] == 5}
+
+                        tom_errs = []
+                        for m in matched_tom:
+                            skid = int(m["steam_koe_id"])
+                            if skid not in tr0_tom_set:
+                                tom_errs.append(f"{skid} missing in Choice 0")
+                            if skid not in tr1_tom_set or skid not in opt1_br_tom_set:
+                                tom_errs.append(f"{skid} missing in Choice 1 branch")
+                            if tr2_tom_set is not None and (skid not in tr2_tom_set or skid not in opt2_br_tom_set):
+                                tom_errs.append(f"{skid} missing in Choice 2 branch")
+                        if tom_errs:
+                            rep.fail(f"{sname} v2 matched Tomoya lines not voiced: {tom_errs[:6]}")
+                        else:
+                            rep.ok(
+                                f"{sname} v2: all {len(matched_tom)} matched Tomoya lines voiced with Steam char=5 "
+                                f"koePlay IDs across all {sel_ins.argc} branches"
+                            )
+
+            # Verify every in-scene 2005 select is NOT reachable from Opt 0 (Primary Canon) and has valid rejoin or clean route-split exits
             for sel_idx, sel_ins in in_scene_selects:
                 if sel_idx in primary_visited_all:
                     rep.fail(f"{sname}: in-scene 2005 select@{sel_ins.offset:#x} leaked into Opt 0 (Primary Canon)!")
                 rejoin_off, branch_traces = compute_branch_rejoin(instrs, off_to_idx, sel_idx, sel_ins.argc)
                 print(
                     f"    In-Scene 2005 Select @ {sel_ins.offset:#x} ({sel_ins.argc} options): "
-                    f"{sel_ins.select_choices} -> rejoin={hex(rejoin_off) if rejoin_off is not None else 'NONE'}"
+                    f"{sel_ins.select_choices} -> rejoin={hex(rejoin_off) if rejoin_off is not None else 'ROUTE_SPLIT/NONE'}"
                 )
                 if rejoin_off is None:
-                    rep.fail(f"{sname} in-scene select@{sel_ins.offset:#x}: no rejoin point found!")
+                    # Route-splitting choice (like SEEN0814 'Pursue her body.' / 'Refuse it.'): valid iff every branch cleanly reaches a scenario exit
+                    all_clean_end = all(tr["reached_end"] for tr in branch_traces)
+                    if sid == 814 and sel_ins.select_choices == ["Pursue her body.", "Refuse it."] and all_clean_end:
+                        rep.ok(
+                            f"{sname} route-split select@{sel_ins.offset:#x}: both branches exit cleanly "
+                            f"(Pursue -> SEEN4814 bad end, Refuse -> SEEN0815 true route)"
+                        )
+                    else:
+                        rep.fail(f"{sname} in-scene select@{sel_ins.offset:#x}: no rejoin point found!")
 
-            # Special isolation check for SEEN0814 native "Pursue her" / "Refuse her" choice
+            # Special route-split verification for SEEN0814 ('Pursue her'/'Refuse her' in Choice 0 & 'Pursue her body.'/'Refuse it.' in Choice 1)
             if sid == 814:
-                hybrid_offs = {ins.offset for _, ins in hybrid_selects}
-                for si, sins in mod_selects:
-                    if sins.select_choices == ["Pursue her", "Refuse her"]:
-                        tr_pursue = trace_choice_option(instrs, off_to_idx, si, 0)
-                        tr_refuse = trace_choice_option(instrs, off_to_idx, si, 1)
-                        pursue_hits = any(instrs[idx].offset in hybrid_offs for idx in tr_pursue["visited_indices"])
-                        refuse_hits = any(instrs[idx].offset in hybrid_offs for idx in tr_refuse["visited_indices"])
-                        if pursue_hits and not refuse_hits:
-                            rep.ok("SEEN0814: native 'Pursue her' reaches hybrid choice; 'Refuse her' stays pure vanilla Steam")
-                        else:
-                            rep.fail(f"SEEN0814: native choice routing broken (pursue_hits={pursue_hits}, refuse_hits={refuse_hits})")
+                def get_exit_jumps(tr: Dict[str, Any]) -> Set[int]:
+                    exits: Set[int] = set()
+                    for vi in tr["visited_indices"]:
+                        xi = instrs[vi]
+                        if xi.kind == "func" and (xi.op_type, xi.op_mod, xi.op_code) == (0, 1, 11):
+                            ints = extract_int_literals(xi.args_raw)
+                            if ints:
+                                exits.add(ints[0])
+                    return exits
 
-            # Cross-check against scene_map.json expected CGs & remapped voice IDs
+                steam_split = [(si, sins) for si, sins in mod_selects if sins.select_choices == ["Pursue her", "Refuse her"]]
+                old_split = [(si, sins) for si, sins in mod_selects if sins.select_choices == ["Pursue her body.", "Refuse it."]]
+                if len(steam_split) == 1 and len(old_split) == 1:
+                    s_si, _ = steam_split[0]
+                    o_si, _ = old_split[0]
+                    s_pursue_ex = get_exit_jumps(trace_choice_option(instrs, off_to_idx, s_si, 0))
+                    s_refuse_ex = get_exit_jumps(trace_choice_option(instrs, off_to_idx, s_si, 1))
+                    o_pursue_tr = trace_choice_option(instrs, off_to_idx, o_si, 0)
+                    o_refuse_tr = trace_choice_option(instrs, off_to_idx, o_si, 1)
+                    o_pursue_ex = get_exit_jumps(o_pursue_tr)
+                    o_refuse_ex = get_exit_jumps(o_refuse_tr)
+                    o_refuse_hcg = sorted(set(o_refuse_tr["cgs"]) & EXPECTED_2005_CGS)
+                    if (
+                        s_pursue_ex == {4814}
+                        and s_refuse_ex == {815}
+                        and o_pursue_ex == {4814}
+                        and o_refuse_ex == {815}
+                        and not o_refuse_hcg
+                    ):
+                        rep.ok(
+                            "SEEN0814: route-splitting choices verified (Choice 0 'Pursue'/'Refuse' and Choice 1 "
+                            "'Pursue her body.'/'Refuse it.' both route cleanly to SEEN4814/SEEN0815 with 0 leaked HCGs on Refuse)"
+                        )
+                    else:
+                        rep.fail(
+                            f"SEEN0814: route-split targets mismatch! steam=({s_pursue_ex},{s_refuse_ex}), "
+                            f"2005=({o_pursue_ex},{o_refuse_ex}), refuse_hcg={o_refuse_hcg}"
+                        )
+                else:
+                    rep.fail(f"SEEN0814: expected 1 Steam split + 1 2005 split select, found {len(steam_split)}/{len(old_split)}")
+
+            # Cross-check expected CGs & remapped 2005 voice IDs (v2-aware when v2_alignment.json is present)
             expected_cgs = set()
             expected_remapped_koes = set()
             if scene_map and "scripts" in scene_map and sname in scene_map["scripts"]:
                 for entry in scene_map["scripts"][sname]:
                     expected_cgs.update(c.upper() for c in entry.get("cgs_2005_only", []))
-                    if voice_map:
-                        for okid in entry.get("old_koe_ids", []):
-                            mapped = voice_map.get(str(okid))
-                            if mapped is not None:
-                                expected_remapped_koes.add(int(mapped))
+
+            align_for_koe = (
+                v2_alignment.get("scripts", {}).get(sname)
+                if isinstance(v2_alignment, dict)
+                else None
+            )
+            if align_for_koe is not None and voice_map is not None:
+                old_to_new, _ = _flatten_voice_map(voice_map)
+                v2005_off, v2005_len = v2005_idx[sid]
+                _, v2005_bc = rl_parser.parse_seen_blob(
+                    v2005_data[v2005_off : v2005_off + v2005_len], strict_lzss_eof=False, strict_header=False
+                )
+                v2005_instrs = rl_parser.parse_bytecode(v2005_bc)
+                o_div = int(align_for_koe["old_diverge_offset"])
+                o_rej = int(align_for_koe["old_rejoin_offset"])
+                br_spans = [
+                    (int(br["old_start_offset"]), int(br["old_end_offset"]))
+                    for br in align_for_koe.get("mid_scene_bridges", [])
+                ]
+                for ins in v2005_instrs:
+                    if not (o_div <= ins.offset < o_rej):
+                        continue
+                    if any(bs <= ins.offset < be for bs, be in br_spans):
+                        continue
+                    kc = extract_koe_call(ins)
+                    if kc is not None:
+                        mapped = old_to_new.get(kc[0])
+                        if mapped is not None and mapped not in steam_koe_id_set and kc[0] not in mod_koe_counter:
+                            expected_remapped_koes.add(mapped)
+            elif scene_map and "scripts" in scene_map and sname in scene_map["scripts"] and voice_map:
+                for entry in scene_map["scripts"][sname]:
+                    for okid in entry.get("old_koe_ids", []):
+                        mapped = voice_map.get(str(okid))
+                        if mapped is not None:
+                            expected_remapped_koes.add(int(mapped))
 
             if expected_cgs:
                 missing_scene_cgs = sorted(expected_cgs - set(added_2005_cgs_in_script))
@@ -964,12 +1847,12 @@ def verify_modified_scripts(
             if expected_remapped_koes:
                 missing_remapped = sorted(expected_remapped_koes - new_remapped_koe_ids)
                 if missing_remapped:
-                    rep.warn(
-                        f"{sname}: {len(missing_remapped)}/{len(expected_remapped_koes)} expected remapped 2005 koe IDs "
+                    rep.fail(
+                        f"{sname}: {len(missing_remapped)}/{len(expected_remapped_koes)} expected v2 2005-only remapped koe IDs "
                         f"not referenced (sample: {missing_remapped[:5]})"
                     )
                 else:
-                    rep.ok(f"{sname}: all {len(expected_remapped_koes)} expected remapped 2005 koePlay IDs present")
+                    rep.ok(f"{sname}: all {len(expected_remapped_koes)} expected v2 2005-only remapped koePlay IDs present")
             elif not new_remapped_koe_ids:
                 rep.fail(f"{sname}: expected remapped 2005 voice IDs, found 0!")
 
@@ -1183,7 +2066,6 @@ def verify_assets_and_voices(
 
     # Validate all staged .nwk banks in stage\koe\
     stage_koe_dir = os.path.join(STAGE_DIR, "koe")
-    steam_koe_dir = os.path.join(STEAM_DIR, "koe")
     bank_cache: Dict[int, Set[int]] = {}
 
     if not os.path.isdir(stage_koe_dir):
@@ -1194,7 +2076,7 @@ def verify_assets_and_voices(
                 continue
             m = re.match(r"^z(\d{4})\.nwk$", fn, re.IGNORECASE)
             staged_path = os.path.join(stage_koe_dir, fn)
-            steam_path = os.path.join(steam_koe_dir, fn)
+            steam_path = str(paths.vanilla_steam_file(Path("koe") / fn))
             ids = verify_nwk_file(rep, staged_path, steam_path if os.path.exists(steam_path) else None, f"stage\\koe\\{fn}")
             if m:
                 bank_cache[int(m.group(1))] = ids
@@ -1203,7 +2085,7 @@ def verify_assets_and_voices(
     def get_bank(bank_num: int) -> Optional[Set[int]]:
         if bank_num in bank_cache:
             return bank_cache[bank_num]
-        sp = os.path.join(steam_koe_dir, f"z{bank_num:04d}.nwk")
+        sp = str(paths.vanilla_steam_file(Path("koe") / f"z{bank_num:04d}.nwk"))
         if not os.path.exists(sp):
             return None
         ids = verify_nwk_file(rep, sp, None, f"Steam\\koe\\z{bank_num:04d}.nwk")
@@ -1346,10 +2228,17 @@ def main() -> int:
             voice_map = json.load(f)
         print(f"Loaded voice_id_map.json ({vm_path})")
 
+    v2_alignment = None
+    v2_path = os.path.join(RESEARCH_DIR, "v2_alignment.json")
+    if os.path.exists(v2_path):
+        with open(v2_path, "r", encoding="utf-8") as f:
+            v2_alignment = json.load(f)
+        print(f"Loaded v2_alignment.json ({v2_path})")
+
     stage_data, stage_idx, steam_data, steam_idx = verify_seen_archive(rep)
     if stage_data is not None and stage_idx is not None:
         g00_refs, wav_refs, gan_refs, bgm_refs, koe_refs = verify_modified_scripts(
-            rep, stage_data, stage_idx, steam_data, steam_idx, scene_map, voice_map
+            rep, stage_data, stage_idx, steam_data, steam_idx, scene_map, voice_map, v2_alignment
         )
         verify_assets_and_voices(rep, g00_refs, wav_refs, gan_refs, bgm_refs, koe_refs, voice_map)
     else:

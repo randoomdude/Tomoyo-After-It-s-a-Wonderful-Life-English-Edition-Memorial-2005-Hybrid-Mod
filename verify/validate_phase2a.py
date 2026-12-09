@@ -15,8 +15,11 @@ import os
 import re
 import struct
 import sys
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import paths
 import rl_parser
 import validate_mod
 
@@ -174,7 +177,7 @@ def main() -> int:
 
     # 1. Verify stage\dat\mode.cgm
     print("\n=== Phase 2A.1: stage\\dat\\mode.cgm ===")
-    steam_cgm_path = os.path.join(STEAM_DIR, "dat", "mode.cgm")
+    steam_cgm_path = str(paths.vanilla_steam_file(Path("dat") / "mode.cgm"))
     stage_cgm_path = os.path.join(STAGE_DIR, "dat", "mode.cgm")
     if not os.path.exists(stage_cgm_path):
         rep.fail(f"Missing {stage_cgm_path}")
@@ -224,13 +227,24 @@ def main() -> int:
 
     # 2. Verify stage\g00\S_CGM_SAM36..47.g00
     print("\n=== Phase 2A.2: stage\\g00\\S_CGM_SAM36..47.g00 ===")
+    manifest_added: Set[str] = set()
+    manifest_path = Path(STEAM_DIR) / "_vanilla_backup" / "manifest.json"
+    if manifest_path.is_file():
+        try:
+            mdata = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+            for rel in mdata.get("added_files", []):
+                manifest_added.add(str(rel).replace("/", "\\").lower())
+        except Exception:
+            pass
+
     sam_errs = 0
     for grp in cg_map["missing_2005_groups"]:
         src_path = os.path.join(V2005_DIR, "g00", grp["source_sam"])
         dst_path = os.path.join(STAGE_DIR, "g00", grp["target_sam"])
         steam_collision = os.path.join(STEAM_DIR, "g00", grp["target_sam"])
-        if os.path.exists(steam_collision):
-            rep.fail(f"{grp['target_sam']} collides with existing Steam\\g00 file!")
+        rel_sam = f"g00\\{grp['target_sam']}".lower()
+        if os.path.exists(steam_collision) and rel_sam not in manifest_added:
+            rep.fail(f"{grp['target_sam']} collides with existing vanilla Steam\\g00 file!")
             sam_errs += 1
         if not os.path.exists(dst_path):
             rep.fail(f"Missing staged thumbnail {dst_path}")
@@ -254,7 +268,7 @@ def main() -> int:
     # 3. Verify SEEN9033 in stage\Seen.txt
     print("\n=== Phase 2A.3: SEEN9033 Gallery Script Verification ===")
     stage_seen_path = os.path.join(STAGE_DIR, "Seen.txt")
-    steam_seen_path = os.path.join(STEAM_DIR, "Seen.txt")
+    steam_seen_path = str(paths.vanilla_steam_file("Seen.txt"))
     with open(stage_seen_path, "rb") as f:
         st_data = f.read()
     with open(steam_seen_path, "rb") as f:
@@ -355,7 +369,7 @@ def main() -> int:
                 bg_errs += 1
             else:
                 bg_name = res["bg_loaded"][0]
-                if not os.path.exists(os.path.join(STEAM_DIR, "g00", bg_name + ".g00")):
+                if not paths.vanilla_steam_file(Path("g00") / f"{bg_name}.g00").exists():
                     rep.fail(f"SEEN9033 BG {bg_name}.g00 does not exist in Steam\\g00!")
                     bg_errs += 1
     if bg_errs == 0:

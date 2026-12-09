@@ -39,7 +39,7 @@ sys.path.insert(0, str(SCRIPT_DIR.parent))
 import paths
 
 STEAM_ROOT = paths.STEAM_DIR
-STEAM_MODE_CGM = STEAM_ROOT / "dat" / "mode.cgm"
+STEAM_MODE_CGM = paths.vanilla_steam_file(Path("dat") / "mode.cgm")
 HYBRID_ROOT = paths.REPO_ROOT
 GALLERY_MAP_PATH = paths.RESEARCH_DIR / "cg_gallery_map.json"
 STAGE_MODE_CGM = paths.STAGE_DIR / "dat" / "mode.cgm"
@@ -466,7 +466,7 @@ def main() -> None:
     arc = SeenArchive.from_file(STAGE_SEEN)
     assert len(arc.scenarios) == 183
     # Always source vanilla SEEN9033 from Steam so this script is 100% idempotent!
-    steam_arc = SeenArchive.from_file(STEAM_ROOT / "Seen.txt")
+    steam_arc = SeenArchive.from_file(paths.vanilla_steam_file("Seen.txt"))
     arc.scenarios[9033] = patch_seen9033(steam_arc.scenarios[9033])
     arc.write(STAGE_SEEN)
 

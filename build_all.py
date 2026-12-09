@@ -7,8 +7,10 @@ mod package inside --stage-dir (default: ./stage).
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -50,6 +52,26 @@ def stage_event_cgs(pc2005_dir: Path, stage_dir: Path) -> None:
     print(f"Staged {len(EVENT_CGS_29)} event .g00 CGs into {dst_g00}")
 
 
+def stage_sam_thumbs_patched_steam(steam_dir: Path, pc2005_dir: Path, stage_dir: Path) -> None:
+    """Stage 12 CG Gallery thumbnails when Steam already has _vanilla_backup (skipping self-collision)."""
+    data = json.loads((paths.RESEARCH_DIR / "cg_gallery_map.json").read_text(encoding="utf-8"))
+    dst_g00 = stage_dir / "g00"
+    dst_g00.mkdir(parents=True, exist_ok=True)
+    for grp in data["missing_2005_groups"]:
+        src = pc2005_dir / "g00" / grp["source_sam"]
+        dst = dst_g00 / grp["target_sam"]
+        assert src.exists(), f"Missing source thumbnail: {src}"
+        assert not (steam_dir / "_vanilla_backup" / "g00" / grp["target_sam"]).exists(), (
+            f"Vanilla Steam collision in _vanilla_backup\\g00: {grp['target_sam']}"
+        )
+        shutil.copy2(src, dst)
+        raw = dst.read_bytes()
+        gtype, w, h = struct.unpack_from("<BHH", raw, 0)
+        assert (gtype, w, h) == (2, 120, 180), f"Unexpected thumbnail header in {dst.name}: {(gtype, w, h)}"
+    total_g00 = list(dst_g00.glob("*.g00"))
+    print(f"Staged 12 SAM thumbnails into {dst_g00} (total .g00 files: {len(total_g00)})")
+
+
 def stage_installer(stage_dir: Path) -> None:
     for item in paths.INSTALLER_DIR.iterdir():
         if item.is_file():
@@ -60,7 +82,7 @@ def stage_installer(stage_dir: Path) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build Tomoyo After Memorial + 2005 Hybrid Mod.")
     ap.add_argument("--steam-dir", type=Path, default=paths.STEAM_DIR,
-                    help="Path to unpatched Steam English Edition folder")
+                    help="Path to Steam English Edition folder (reads _vanilla_backup automatically if present)")
     ap.add_argument("--pc2005-dir", type=Path, default=paths.PC2005_DIR,
                     help="Path to 2005 PC release (+ Doki English patch) folder")
     ap.add_argument("--stage-dir", type=Path, default=paths.STAGE_DIR,
@@ -75,13 +97,11 @@ def main() -> int:
     pc2005_dir = args.pc2005_dir.resolve()
     stage_dir = args.stage_dir.resolve()
 
-    if not (steam_dir / "RealLiveEn.exe").is_file() or not (steam_dir / "Seen.txt").is_file():
+    vanilla_seen = paths.vanilla_steam_file("Seen.txt", steam_dir)
+    if not (steam_dir / "RealLiveEn.exe").is_file() or not vanilla_seen.is_file():
         raise SystemExit(f"Invalid Steam game directory (missing RealLiveEn.exe or Seen.txt): {steam_dir}")
     if (steam_dir / "_vanilla_backup").exists():
-        raise SystemExit(
-            f"Steam folder appears already patched (_vanilla_backup exists): {steam_dir}\n"
-            "Restore vanilla first (Uninstall_Restore_Vanilla.bat) or point --steam-dir to an unpatched copy."
-        )
+        print(f"Detected _vanilla_backup in {steam_dir}; reading untouched vanilla Steam inputs from backup.")
     if not (pc2005_dir / "Seen.txt").is_file() or not (pc2005_dir / "g00").is_dir():
         raise SystemExit(f"Invalid 2005 PC directory (missing Seen.txt or g00/): {pc2005_dir}")
 
@@ -97,7 +117,11 @@ def main() -> int:
     run_step("Build Phase 1 hybrid Seen.txt", paths.SCRIPTER_DIR / "build_hybrid_seen.py", env)
 
     if not args.skip_gallery:
-        run_step("Stage 12 CG Gallery thumbnails", paths.ASSETS_DIR / "stage_sam_thumbs.py", env)
+        if (steam_dir / "_vanilla_backup").exists():
+            print("\n==> Stage 12 CG Gallery thumbnails (backup-aware)")
+            stage_sam_thumbs_patched_steam(steam_dir, pc2005_dir, stage_dir)
+        else:
+            run_step("Stage 12 CG Gallery thumbnails", paths.ASSETS_DIR / "stage_sam_thumbs.py", env)
         run_step("Build Phase 2A CG Gallery (mode.cgm + SEEN9033)", paths.SCRIPTER_DIR / "build_phase2a_gallery.py", env)
 
     if args.verify:

@@ -80,3 +80,12 @@ def find_steam_dir() -> Path:
 
 STEAM_DIR = find_steam_dir()
 PC2005_DIR = Path(os.environ.get("TOMOYO_2005_DIR", r"C:\Games\Tomoyo After").strip().strip('"'))
+
+
+def vanilla_steam_file(rel: str | Path, steam_dir: Path | None = None) -> Path:
+    """Return untouched vanilla Steam file from _vanilla_backup if present, else live Steam."""
+    base = Path(steam_dir) if steam_dir is not None else STEAM_DIR
+    backup = base / "_vanilla_backup" / rel
+    if backup.exists():
+        return backup
+    return base / rel
